@@ -8,6 +8,7 @@ import mindustry.entities.*;
 import mindustry.gen.*;
 import mindustry.world.blocks.defense.turrets.Turret;
 import mindustry.world.blocks.logic.LogicBlock.*;
+import mindustry.world.blocks.units.RepairTurret;
 
 import static mindustry.Vars.*;
 
@@ -24,6 +25,9 @@ import static mindustry.Vars.*;
  * стрелять нечем). Молчим только если в радиусе нет вообще ничего, или турель не готова.
  * <p>
  * Выстрел рельсовый, мгновенный: упреждение небольшое - на время разворота, берётся из скорости юнита.
+ * <p>
+ * Ремонтные турели и пункты в цели не берутся никогда (ни как здание-запасной вариант, ни насквозь: если на линии рельса
+ * стоит ремонтная постройка, по зданию за ней тоже не стреляем).
  * <p>
  * «Защита ремонтом» (см. {@link ProcDriver.Scan#healed}): считаются только РАБОТАЮЩИЕ ремонтные турели и пункты
  * (есть питание, не отключены), к радиусу лечения добавлен запас и упреждение по скорости юнита. Рельс
@@ -106,12 +110,11 @@ public class ForeshadowRole implements ProcRole, ProcDriver.Resettable{
                 if(!u.dead() && u.isAdded() && u.targetable(scan.team) && !u.inFogTo(scan.team) && scan.healed(u)) covered.add(u);
             });
             Building bt = Units.findEnemyTile(scan.team, t.x, t.y, range,
-                e -> !e.block.underBullets && !e.inFogTo(scan.team) && !crossesCovered(t, e, range));
+                e -> buildingTarget(e, scan) && !crossesCovered(t, e, range) && !crossesRepair(t, e, range, scan));
             if(bt == null){
                 sb.append(ProcDriver.shoot(l.name, t.x, t.y, false));
-                //молчим из-за вылеченных юнитов на линии, а не потому что бить нечего - в статусе это видно
-                boolean blocked = covered.size > 0
-                    && Units.findEnemyTile(scan.team, t.x, t.y, range, e -> !e.block.underBullets && !e.inFogTo(scan.team)) != null;
+                //молчим из-за вылеченных юнитов/ремонтных турелей на линии, а не потому что бить нечего - в статусе это видно
+                boolean blocked = Units.findEnemyTile(scan.team, t.x, t.y, range, e -> buildingTarget(e, scan)) != null;
                 st.append(Core.bundle.format(blocked ? "client.sonka.procdriver.st.covered" : "client.sonka.procdriver.st.idle", l.name));
             }else{
                 sb.append(ProcDriver.shoot(l.name, bt.x, bt.y, true));
@@ -147,6 +150,37 @@ public class ForeshadowRole implements ProcRole, ProcDriver.Resettable{
             //расстояние от юнита до линии; полполя блока запаса - рельс бьёт по хитбоксу
             float off = Math.abs(ux * dy - uy * dx);
             if(off < u.hitSize / 2f + tilesize / 2f) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Годится ли здание в цель. Ремонтные турели и ремонтные пункты (оба - {@link RepairTurret}) не бьём никогда, даже
+     * когда больше нечего: их защита нужна нам же как признак «юнит под ремонтом», а выстрел по ним - трата дорогого патрона.
+     */
+    private static boolean buildingTarget(Building e, ProcDriver.Scan scan){
+        return !(e.block instanceof RepairTurret) && !e.block.underBullets && !e.inFogTo(scan.team);
+    }
+
+    /**
+     * Рельс пробивает всё на линии: здание «за» ремонтной турелью/пунктом нельзя бить, иначе выстрел «не по ней» всё равно
+     * её сожжёт. Считаются ВСЕ вражеские ремонтные постройки (и неработающие: они чинятся и включаются обратно).
+     */
+    private static boolean crossesRepair(Turret.TurretBuild t, Building e, float range, ProcDriver.Scan scan){
+        if(scan.repairsAll.isEmpty()) return false;
+        float dx = e.x - t.x, dy = e.y - t.y;
+        float len = Mathf.len(dx, dy);
+        if(len < 1f) return false;
+        dx /= len;
+        dy /= len;
+        for(int i = 0; i < scan.repairsAll.size; i++){
+            var r = scan.repairsAll.get(i);
+            float rx = r.x - t.x, ry = r.y - t.y;
+            float along = rx * dx + ry * dy;
+            float half = r.block.size * tilesize / 2f;
+            if(along < -half || along > range + half) continue;
+            //расстояние от центра ремонтной постройки до линии; полблока запаса - рельс бьёт по хитбоксу здания
+            if(Math.abs(rx * dy - ry * dx) < half + tilesize / 2f) return true;
         }
         return false;
     }

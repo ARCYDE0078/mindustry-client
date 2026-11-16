@@ -296,6 +296,8 @@ public final class ProcDriver{
         public final Seq<Building> repairs = new Seq<>();
         /** Сколько ремонтных построек НЕ работает (нет питания/выключены): в зону лечения они не входят. */
         public int repairsOff;
+        /** ВСЕ вражеские ремонтные турели и пункты, включая неработающие: Знамение не целится в них и не стреляет сквозь них. */
+        public final Seq<Building> repairsAll = new Seq<>();
         public Team team;
         private final IntFloatMap healedUntil = new IntFloatMap();
 
@@ -307,6 +309,7 @@ public final class ProcDriver{
             team = t;
             chargedTurrets.clear();
             repairs.clear();
+            repairsAll.clear();
             repairsOff = 0;
             var turrets = indexer.getEnemy(t, BlockFlag.turret);
             for(int i = 0; i < turrets.size; i++){
@@ -318,6 +321,7 @@ public final class ProcDriver{
             for(int i = 0; i < rep.size; i++){
                 var b = rep.get(i);
                 if(!(b.block instanceof RepairTurret)) continue;
+                repairsAll.add(b);
                 if(working(b)) repairs.add(b);
                 else repairsOff++;
             }
