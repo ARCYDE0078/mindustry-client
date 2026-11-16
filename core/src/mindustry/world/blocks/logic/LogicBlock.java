@@ -855,6 +855,9 @@ public class LogicBlock extends Block{
         public void showRoleDialog(){
             BaseDialog dialog = new BaseDialog("@client.sonka.procdriver.title");
             dialog.cont.add("@client.sonka.procdriver.hint").width(420f).wrap().left().row();
+            //что роль решила в последний скан: видно, почему турель молчит (нет цели / не готова / драйвер ждёт лимит)
+            dialog.cont.label(() -> Core.bundle.format("client.sonka.procdriver.status", sonkaextras.procdriver.ProcDriver.statusText(this)))
+                .width(420f).wrap().left().padTop(6f).padBottom(6f).row();
             var current = sonkaextras.procdriver.ProcDriver.roleOf(code);
             dialog.cont.table(t -> {
                 t.defaults().size(280f, 60f).pad(3f);

@@ -57,6 +57,10 @@ public final class ProcDriver{
     private static final IntMap<String> sentCode = new IntMap<>();
     private static final IntFloatMap sentAt = new IntFloatMap();
     private static final Scan scan = new Scan();
+    /** Что роль решила в последний скан (ключ = позиция процессора): показывается в окне роли, чтобы было видно, ПОЧЕМУ турель молчит. */
+    private static final IntMap<String> statuses = new IntMap<>();
+    /** Почему драйвер пропустил последний скан (очередь/лимит сервера); пусто = работает. */
+    private static String note = "";
     private static float timer;
     private static int rr; //round-robin по процессорам, чтобы один не голодал другие
 
@@ -68,6 +72,8 @@ public final class ProcDriver{
         Events.on(WorldLoadEvent.class, e -> {
             sentCode.clear();
             sentAt.clear();
+            statuses.clear();
+            note = "";
             for(var r : roles) if(r instanceof Resettable x) x.reset();
         });
     }
@@ -100,14 +106,32 @@ public final class ProcDriver{
         ClientVars.configs.add(new ConfigRequest(proc, LogicBlock.compress("end\n", proc.relativeConnections())));
     }
 
+    /** Роль сообщает, что решила для этого процессора (строка уже локализована). */
+    public static void status(LogicBuild proc, String text){
+        statuses.put(proc.pos(), text);
+    }
+
+    /** Текст для окна роли: решение роли + причина паузы драйвера, если она есть. */
+    public static String statusText(LogicBuild proc){
+        String s = statuses.get(proc.pos(), Core.bundle.get("client.sonka.procdriver.st.none"));
+        return note.isEmpty() ? s : s + "\n" + note;
+    }
+
     private static void update(){
         if(state.isMenu() || state.isPaused() || player == null || !enabled()) return;
         if((timer += Time.delta) < SCAN_TICKS) return;
         timer = 0f;
 
         //бюджет: в очереди уже что-то копится или на сервере осталось меньше половины лимита - пропускаем скан
-        if(ClientVars.configs.size() >= QUEUE_LIMIT) return;
-        if(net.client() && ClientVars.ratelimitRemaining < ClientVars.ratelimitMax / 2) return;
+        if(ClientVars.configs.size() >= QUEUE_LIMIT){
+            note = Core.bundle.get("client.sonka.procdriver.st.wait.queue");
+            return;
+        }
+        if(net.client() && ClientVars.ratelimitRemaining < ClientVars.ratelimitMax / 2){
+            note = Core.bundle.get("client.sonka.procdriver.st.wait.limit");
+            return;
+        }
+        note = "";
 
         var team = player.team();
         //собираем управляемые процессоры; снимок мира делаем только если они есть
@@ -192,6 +216,15 @@ public final class ProcDriver{
             }
             return false;
         }
+    }
+
+    /**
+     * Своя турель готова стрелять: патроны есть и энергия не нулевая (hasAmmo() уже включает canConsume()).
+     * Порог 0.25 из {@link #charged} тут не нужен: частичное питание лишь замедляет перезарядку, а
+     * молчать из-за него - значит, что Знамение на слабой сети не выстрелит НИКОГДА (в ванили оно бы стреляло медленно).
+     */
+    public static boolean ready(Building b){
+        return b instanceof TurretBuild t && t.isValid() && t.hasAmmo();
     }
 
     /**
