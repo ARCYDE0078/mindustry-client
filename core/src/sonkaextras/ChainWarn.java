@@ -122,6 +122,10 @@ public final class ChainWarn{
             t.checkPref(LastController.settingKey, true);
             t.checkPref(LastController.selfKey, true);
             t.sliderPref(LastController.timeoutKey, 0, 0, 600, 30, v -> v == 0 ? Core.bundle.get("client.sonka.lastcontroller.forever") : v + " s");
+            //клиент как «мозг» процессоров (procdriver) и курсор-мимик
+            t.checkPref(sonkaextras.procdriver.ProcDriver.enabledKey, true);
+            t.checkPref(CursorMimic.enabledKey, false);
+            t.sliderPref(CursorMimic.intervalKey, 45, 10, 180, 5, v -> v + " s");
             //пер-панельный масштаб нативных HUD-панелей (PanelScale/ChatFragment.draw). Секция
             //Sonka Extras, а не вкладка Graphics: все sonka-фичи движка живут одной секцией, а поиск
             //настроек всё равно находит их с любой вкладки. Всё применяется вживую, без рестарта

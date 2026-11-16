@@ -839,10 +839,39 @@ public class LogicBlock extends Block{
                 }).size(40).tooltip("Copy/paste Code").disabled(b -> !accessible());
             }
 
+            //роль под управлением клиента (sonkaextras.procdriver): клиент сам перепишет код этого процессора
+            if(sonkaextras.procdriver.ProcDriver.enabled()){
+                table.button(Icon.modeAttack, Styles.cleari, this::showRoleDialog)
+                    .size(40).tooltip("@client.sonka.procdriver.button").disabled(b -> !accessible() || !ClientVars.configs.isEmpty());
+            }
+
         }
 
         public void showEditDialog(){
             showEditDialog(false);
+        }
+
+        /** Меню ролей драйвера процессоров: выбрать роль / снять. Подробности - sonkaextras.procdriver.ProcDriver. */
+        public void showRoleDialog(){
+            BaseDialog dialog = new BaseDialog("@client.sonka.procdriver.title");
+            dialog.cont.add("@client.sonka.procdriver.hint").width(420f).wrap().left().row();
+            var current = sonkaextras.procdriver.ProcDriver.roleOf(code);
+            dialog.cont.table(t -> {
+                t.defaults().size(280f, 60f).pad(3f);
+                for(var role : sonkaextras.procdriver.ProcDriver.roles()){
+                    t.button(Core.bundle.get(role.nameKey()), Icon.modeAttack, Styles.flatt, () -> {
+                        dialog.hide();
+                        sonkaextras.procdriver.ProcDriver.assign(this, role);
+                    }).marginLeft(12f).disabled(b -> role == current);
+                    t.row();
+                }
+                t.button("@client.sonka.procdriver.release", Icon.cancel, Styles.flatt, () -> {
+                    dialog.hide();
+                    sonkaextras.procdriver.ProcDriver.release(this);
+                }).marginLeft(12f).disabled(b -> current == null);
+            }).row();
+            dialog.addCloseButton();
+            dialog.show();
         }
 
         public void showEditDialog(boolean forceEditor){

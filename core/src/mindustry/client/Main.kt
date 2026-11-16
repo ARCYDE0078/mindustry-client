@@ -137,6 +137,11 @@ object Main : ApplicationListener {
         // sonka: метка над юнитом с ником последнего управлявшего им игрока (sonkaextras.LastController)
         sonkaextras.LastController.init()
 
+        // sonka: клиент как «мозг» процессоров - переписывает код процессоров-исполнителей на лету
+        // (sonkaextras.procdriver: Рябь «только по заряженным турелям», «умное» Знамение) и курсор-мимик
+        sonkaextras.procdriver.ProcDriver.init()
+        sonkaextras.CursorMimic.init()
+
         // sonka: «что нового» после обновления - заметки релизов custom-b(M..N] с GitHub
         // (sonkaextras.WhatsNew, правила показа в его javadoc); тоже только вешает слушатель
         sonkaextras.WhatsNew.init()
@@ -451,6 +456,8 @@ object Main : ApplicationListener {
         communicationClient.send(transmission, onFinish)
     }
 
+    private val mimicTmp = Vec2()
+
     /** Uses [Tmp.v1], do not cache returned vec or call this function on non-main thread. */
     fun floatEmbed(): Vec2 {
         val show = Core.settings.getBool("displayasuser")
@@ -460,8 +467,10 @@ object Main : ApplicationListener {
         val hide = Core.settings.getBool("hidecursor") && !Vars.player.shooting
         // точка прицела в самом юните = угол 0 (вправо), сервер по ней разворачивает юнита и он дёргается;
         // поэтому прячем курсор точкой впереди юнита по его текущему курсу - поворот не меняется
-        val aimX = if (hide) unit.x + Angles.trnsx(unit.rotation, 4f * Vars.tilesize) else unit.aimX
-        val aimY = if (hide) unit.y + Angles.trnsy(unit.rotation, 4f * Vars.tilesize) else unit.aimY
+        var aimX = if (hide) unit.x + Angles.trnsx(unit.rotation, 4f * Vars.tilesize) else unit.aimX
+        var aimY = if (hide) unit.y + Angles.trnsy(unit.rotation, 4f * Vars.tilesize) else unit.aimY
+        // курсор-мимик (sonkaextras.CursorMimic): иногда курсор для других летает у врага/вражеского ядра; сам считает и плавность, и «отпустить при стрельбе»
+        if (sonkaextras.CursorMimic.apply(aimX, aimY, mimicTmp)) { aimX = mimicTmp.x; aimY = mimicTmp.y }
         return when {
             Vars.player.dead() -> Tmp.v1.set(0F, 0F)
             Server.current.ghost -> Tmp.v1.set(aimX, aimY)
