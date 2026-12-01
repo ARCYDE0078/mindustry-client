@@ -45,8 +45,8 @@ import static mindustry.Vars.*;
  * <b>Линия обороны.</b> Турели не разбираются по одной: берётся «карта поражения» всех опасных для категории
  * (воздух/земля) турелей, и на внешней границе объединения их зон ставятся точки проникновения - слоты. Граница
  * строится выборкой по окружности каждой турели: точка годится, если её не накрывает НИ ОДНА другая зона (иначе она
- * внутри линии, а не на ней). Для слота считаются: P - точка входа на глубину {@link #DIP_PER_SPEED} от скорости внутрь
- * зоны (хитбокс касается радиуса и чуть глубже, чтобы турель успела выбрать цель), Q - точка отхода по нормали наружу
+ * внутри линии, а не на ней). Для слота считаются: P - точка входа на настройку {@link #depthKey} (по умолчанию 1 блок)
+ * внутрь зоны от места, где хитбокс юнита касается её радиуса, Q - точка отхода по нормали наружу
  * на настройку {@link #retreatKey}. Слот отбрасывается, если Q (или путь к ней) попадает в чью-то зону. Из слотов
  * юнит берёт тот, где его накрывает меньше всего турелей (число других зон над P), затем ближайший, с поправкой на
  * то, сколько юнитов уже у этой турели (чтобы разряжали разные).
@@ -61,6 +61,11 @@ import static mindustry.Vars.*;
  * приказ «в Q» (подлёт к линии снаружи и вход строго по нормали). После отхода юнит стоит у Q, пока общее время за
  * радиусом (включая обратный путь до границы) не достигнет {@link #safeKey} секунд - чтобы все снаряды успели пропасть.
  * <p>
+ * <b>Лечение.</b> Юнит с низким здоровьем летит к ремонтной постройке НЕ напрямую: маршрут строит {@link SafeRoute} вокруг
+ * опасных для него зон (с запасом на хитбокс и {@link #ROUTE_PAD}). Точка стоянки у ремонтной постройки тоже должна быть
+ * вне зон; если безопасного пути нет - берётся следующая по расстоянию постройка, а если нет ни одной, юнит продолжает
+ * разряжать и пробует снова через {@link #REPAIR_RETRY_MS}. Появилась новая турель на пути - маршрут перестраивается.
+ * <p>
  * <b>Страховки.</b> Юнит дольше положенного внутри зоны (приказ отхода потерялся) - Q отправляется заново отдельным
  * приказом; юнит у Q накрыт новой турелью - уводится из зоны; слот, до которого юнит не дошёл за 3 попытки, получает
  * временный бан. Юнит, уже зашедший в зону, не перепланируется до выхода (его отход уже в очереди).
@@ -74,18 +79,22 @@ import static mindustry.Vars.*;
  * учитываются только как опасные зоны.
  * <p>
  * Ограничения (честно): ходьба наземных юнитов проверяется по проходимости точек и по прямой «юнит - Q», а не по
- * настоящему пути; юнит с дальностью больше турельной может начать расстреливать турель сам; «заряжена ли турель»
+ * настоящему пути (маршрут к лечению задаёт лишь точки обхода зон, между ними наземный юнит идёт своим путём); юнит с дальностью больше турельной может начать расстреливать турель сам; «заряжена ли турель»
  * берётся из синхронизированного {@code hasAmmo()}; интервал считается между слотами воздуха и земли тоже, но только
  * по уже выданным слотам.
  * <p>
  * Настройки (секция Sonka Extras): {@link #repairKey}, {@link #cyclone29Key}, {@link #retreatKey},
- * {@link #safeKey}, {@link #gapKey}.
+ * {@link #safeKey}, {@link #gapKey}, {@link #depthKey}.
  */
 public final class TurretDrain{
     public static final String repairKey = "sonka-turretdrain-repair", cyclone29Key = "sonka-turretdrain-cyclone29",
-        retreatKey = "sonka-turretdrain-retreat", safeKey = "sonka-turretdrain-safetime", gapKey = "sonka-turretdrain-gap";
-    /** Значения настроек по умолчанию: отлёт за радиус (блоков), время за радиусом (секунд), интервал между юнитами (блоков). */
-    public static final int DEF_RETREAT = 7, DEF_SAFE = 5, DEF_GAP = 7;
+        retreatKey = "sonka-turretdrain-retreat", safeKey = "sonka-turretdrain-safetime", gapKey = "sonka-turretdrain-gap",
+        depthKey = "sonka-turretdrain-depth";
+    /**
+     * Значения настроек по умолчанию: отлёт за радиус (блоков), время за радиусом (секунд), интервал между юнитами (блоков),
+     * глубина захода в зону (ДЕСЯТЫХ долей блока: 10 = 1 блок; диапазон 1..30 = 0,1..3 блока).
+     */
+    public static final int DEF_RETREAT = 7, DEF_SAFE = 5, DEF_GAP = 7, DEF_DEPTH = 10;
 
     /** Период пересмотра отряда/обстановки. */
     private static final float SCAN_TICKS = 15f;
@@ -96,14 +105,18 @@ public final class TurretDrain{
     /** Сколько ВЫЗОВОВ commandUnits уходит за тик (цепочка одного юнита не разрывается между тиками). */
     private static final int PER_TICK = 20;
 
-    /** Глубина захода в зону = скорость * это (чтобы турель успела выбрать цель: у неё интервал поиска 20 тиков), в пределах [MIN, MAX]. */
-    private static final float DIP_PER_SPEED = 18f, DIP_MIN = 8f, DIP_MAX = 48f;
     /** Запас точки отхода/пути вне зон (px сверх хитбокса). */
     private static final float Q_PAD = 8f;
     /** Юнит считается вышедшим из зоны, когда дальше её границы на столько (px). */
     private static final float OUT_PAD = 6f;
     /** Юнит у P / у Q (px). */
     private static final float ENTER_P = 6f, REACH_Q = 12f;
+    /**
+     * Приказ «в точку» CommandAI считает выполненным, когда юнит ближе max(это, полуразмер хитбокса) к точке (и идёт дальше по
+     * очереди). Точку входа сдвигаем вглубь на столько же: тогда юнит остановится ровно на настроенной глубине, а не
+     * не долетит до неё (при глубине 0,1 блока он иначе вообще не заходил бы в зону).
+     */
+    private static final float ARRIVE_TOL = 5f;
     /** Дальше этого от Q юнит получает впереди приказа «в P» ещё и «в Q» (подлёт к линии снаружи). */
     private static final float STAGE_DIST = 4f * 8f;
     /** Запас к времени «внутри зоны» до отправки отдельного приказа отхода (тиков) и к длительности круга. */
@@ -123,6 +136,12 @@ public final class TurretDrain{
     private static final float REPAIR_LOW = 0.5f, REPAIR_OK = 0.95f;
     /** Лечение не дало результата за это время - бросаем и не пробуем {@link #REPAIR_BAN_MS}. */
     private static final long REPAIR_TIMEOUT_MS = 45_000L, REPAIR_BAN_MS = 60_000L;
+    /** Безопасного пути к лечению нет - повторить попытку не раньше, чем через это время (обстановка меняется). */
+    private static final long REPAIR_RETRY_MS = 10_000L;
+    /** Запас маршрута к лечению сверх хитбокса (px): юнит не ходит по самой кромке зоны, скругляя углы у точек обхода. */
+    private static final float ROUTE_PAD = 2f * 8f;
+    /** Сколько промежуточных точек маршрута допустимо (с учётом выхода из зоны); цель сверх этого. Влезает в {@link Order}. */
+    private static final int MAX_ROUTE = 12;
 
     private static final int MODE_NONE = 0, MODE_CYCLE = 1, MODE_MOVE = 2;
     /** IDLE - приказы круга ещё не отправлены; GOING - цепочка отправлена, юнит идёт; HOLD - вышел и стоит у Q до готовности. */
@@ -131,7 +150,7 @@ public final class TurretDrain{
     private static boolean active, wasActive;
     private static float timer;
     /** Настройки, прочитанные на последнем проходе планировщика (px / тиков). */
-    private static float retreatPx = DEF_RETREAT * 8f, gapPx = DEF_GAP * 8f, safeTicks = DEF_SAFE * 60f;
+    private static float retreatPx = DEF_RETREAT * 8f, gapPx = DEF_GAP * 8f, safeTicks = DEF_SAFE * 60f, depthPx = DEF_DEPTH * 0.8f;
 
     private static final IntMap<Member> squad = new IntMap<>();
     /** Очередь приказов на отправку (сглаживает всплески). */
@@ -153,8 +172,10 @@ public final class TurretDrain{
 
     /** Цепочка приказов юниту: первая точка - обычный приказ, остальные - в очередь. */
     private static final class Order{
+        /** Больше всего точек в цепочке: маршрут к лечению (до {@link #MAX_ROUTE}) и сама цель. */
+        static final int MAX_POINTS = MAX_ROUTE + 2;
         final int id;
-        final float[] xy = new float[6];
+        final float[] xy = new float[MAX_POINTS * 2];
         int n;
 
         Order(int id){
@@ -162,6 +183,7 @@ public final class TurretDrain{
         }
 
         Order add(float x, float y){
+            if(n >= MAX_POINTS) return this;
             xy[n * 2] = x;
             xy[n * 2 + 1] = y;
             n++;
@@ -222,8 +244,12 @@ public final class TurretDrain{
         /** Лечение. */
         boolean repairing;
         int repairPos = -1;
-        long repairSince, repairBanUntil;
+        long repairSince, repairBanUntil, repairRouteAt, repairSig;
         float repairStartHp;
+        /** Промежуточные точки безопасного маршрута к лечению (пары x,y, без цели m.px/m.py); null - напрямую. */
+        float[] route;
+        /** Юнит не дошёл до цели, а приказ пропал: маршрут надо построить заново из нынешнего положения. */
+        boolean routeDirty;
     }
 
     /** Опасная для категории турель. */
@@ -366,6 +392,7 @@ public final class TurretDrain{
         retreatPx = Mathf.clamp(Core.settings.getInt(retreatKey, DEF_RETREAT), 2, 40) * tilesize;
         safeTicks = Mathf.clamp(Core.settings.getInt(safeKey, DEF_SAFE), 0, 60) * 60f;
         gapPx = Mathf.clamp(Core.settings.getInt(gapKey, DEF_GAP), 1, 60) * tilesize;
+        depthPx = Mathf.clamp(Core.settings.getInt(depthKey, DEF_DEPTH), 1, 30) * tilesize / 10f;
     }
 
     // ---------------------------------------------------------------- состав отряда
@@ -465,12 +492,14 @@ public final class TurretDrain{
 
             if(!m.repairing){
                 if(frac >= REPAIR_LOW || now < m.repairBanUntil) continue;
-                Building rb = indexer.findClosestFlag(u.x, u.y, u.team, BlockFlag.repair);
-                if(rb == null) continue;
+                if(!planRepair(m, u, null, now)){
+                    //безопасного пути ни к одной ремонтной постройке нет (или их нет вовсе): продолжаем разряжать, позже проверим снова
+                    m.repairBanUntil = now + REPAIR_RETRY_MS;
+                    continue;
+                }
                 m.repairing = true;
                 m.repairSince = now;
                 m.repairStartHp = frac;
-                sendRepair(m, u, rb);
             }else{
                 Building rb = world.build(m.repairPos);
                 boolean gone = rb == null || !rb.isValid() || rb.team != u.team;
@@ -480,10 +509,12 @@ public final class TurretDrain{
                     //не лечится (башня без питания, не достаёт и т.п.) - не висим там вечно
                     m.repairBanUntil = now + REPAIR_BAN_MS;
                     stopRepair(m);
-                }else if(gone){
-                    Building next = indexer.findClosestFlag(u.x, u.y, u.team, BlockFlag.repair);
-                    if(next == null) stopRepair(m);
-                    else sendRepair(m, u, next);
+                }else if(gone || m.routeDirty || (now - m.repairRouteAt >= REPLAN_MIN_MS && zoneSig(u.isFlying() ? 0 : 1) != m.repairSig)){
+                    //постройка пропала, приказ потерялся или обстановка изменилась (новая турель на пути): маршрут строим заново
+                    if(!planRepair(m, u, gone ? null : rb, now)){
+                        m.repairBanUntil = now + REPAIR_RETRY_MS;
+                        stopRepair(m);
+                    }
                 }
             }
         }
@@ -492,26 +523,133 @@ public final class TurretDrain{
     private static void stopRepair(Member m){
         m.repairing = false;
         m.repairPos = -1;
+        m.route = null;
+        m.routeDirty = false;
         m.mode = MODE_NONE;
         m.slot = -1;
         m.state = ST_IDLE;
         m.evaluated = false;
     }
 
-    private static void sendRepair(Member m, Unit u, Building rb){
+    /**
+     * Выбирает ремонтную постройку и безопасный путь к ней: сначала preferred (если задана), затем ближайшие по
+     * расстоянию, не больше пяти. Берётся первая, к которой есть путь мимо опасных зон.
+     * @return false - безопасно долететь не к чему
+     */
+    private static boolean planRepair(Member m, Unit u, Building preferred, long now){
+        if(preferred != null && preferred.isValid() && planRepairTo(m, u, preferred, now)) return true;
+
+        Seq<Building> all = indexer.getFlagged(u.team, BlockFlag.repair);
+        Seq<Building> near = new Seq<>();
+        for(int i = 0; i < all.size; i++){
+            Building b = all.get(i);
+            if(b != preferred && b.isValid() && b.team == u.team) near.add(b);
+        }
+        near.sort(b -> Mathf.dst2(u.x, u.y, b.x, b.y));
+        for(int i = 0; i < near.size && i < 5; i++){
+            if(planRepairTo(m, u, near.get(i), now)) return true;
+        }
+        return false;
+    }
+
+    /** Строит маршрут к ремонтной постройке rb и, если он нашёлся, записывает его юниту. */
+    private static boolean planRepairTo(Member m, Unit u, Building rb, long now){
+        int c = u.isFlying() ? 0 : 1;
+        Seq<Zone> zs = zones[c];
+        float hs = u.hitSize / 2f;
         float radius = rb.block instanceof RepairTurret rt ? rt.repairRadius : rb.block instanceof RepairTower rw ? rw.range : 6f * tilesize;
+
+        //опасные круги с запасом под хитбокс и ROUTE_PAD
+        int n = zs.size;
+        float[] zx = new float[n], zy = new float[n], zr = new float[n];
+        for(int i = 0; i < n; i++){
+            Zone z = zs.get(i);
+            zx[i] = z.x;
+            zy[i] = z.y;
+            zr[i] = z.r + hs + ROUTE_PAD;
+        }
+
+        //юнит уже внутри зоны (под огнём): сначала выходим из неё кратчайшим путём наружу
+        float sx = u.x, sy = u.y;
+        boolean pushed = false;
+        for(int it = 0; it < 6; it++){
+            int j = -1;
+            for(int i = 0; i < n; i++){
+                if(Mathf.dst2(sx, sy, zx[i], zy[i]) < zr[i] * zr[i]){
+                    j = i;
+                    break;
+                }
+            }
+            if(j < 0) break;
+            float dx = sx - zx[j], dy = sy - zy[j], l = Mathf.len(dx, dy);
+            if(l < 1f){
+                dx = 1f;
+                dy = 0f;
+                l = 1f;
+            }
+            sx = zx[j] + dx / l * (zr[j] + 1f);
+            sy = zy[j] + dy / l * (zr[j] + 1f);
+            pushed = true;
+        }
+        sx = Mathf.clamp(sx, 0f, world.unitWidth());
+        sy = Mathf.clamp(sy, 0f, world.unitHeight());
+
+        //места стоянки у постройки: сперва «ближе к юниту» как раньше, затем по кольцам вокруг неё (стоять в её центре нельзя - наземным она стена)
         float d = Mathf.dst(u.x, u.y, rb.x, rb.y);
-        //встаём внутри радиуса лечения, но не в центре башни (наземным она - стена)
-        float k = d < 1f ? 0f : Math.min(d, radius * 0.5f) / d;
-        m.mode = MODE_MOVE;
-        m.px = rb.x + (u.x - rb.x) * k;
-        m.py = rb.y + (u.y - rb.y) * k;
-        m.repairPos = rb.pos();
-        m.turret = -1;
-        m.slot = -1;
-        m.state = ST_IDLE;
-        m.needSend = true;
-        m.evaluated = true;
+        float toUnit = d < 1f ? 0f : Mathf.angle(u.x - rb.x, u.y - rb.y);
+        float k0 = d < 1f ? 0f : Math.min(d, radius * 0.5f) / d;
+        float[] goals = new float[2 + 2 * 8 * 2];
+        int gn = 0;
+        goals[gn++] = rb.x + (u.x - rb.x) * k0;
+        goals[gn++] = rb.y + (u.y - rb.y) * k0;
+        float[] offs = {0f, 45f, -45f, 90f, -90f, 135f, -135f, 180f};
+        for(float ring : new float[]{0.5f, 0.25f}){
+            for(float off : offs){
+                goals[gn++] = rb.x + Mathf.cosDeg(toUnit + off) * radius * ring;
+                goals[gn++] = rb.y + Mathf.sinDeg(toUnit + off) * radius * ring;
+            }
+        }
+
+        SafeRoute.Filter filter = (x, y) -> standable(u, x, y);
+        for(int g = 0; g < gn; g += 2){
+            float gx = goals[g], gy = goals[g + 1];
+            if(!standable(u, gx, gy)) continue;
+            float[] way = SafeRoute.find(zx, zy, zr, n, sx, sy, gx, gy, MAX_ROUTE - (pushed ? 1 : 0), filter);
+            if(way == null) continue;
+
+            float[] route = way;
+            if(pushed){
+                route = new float[way.length + 2];
+                route[0] = sx;
+                route[1] = sy;
+                System.arraycopy(way, 0, route, 2, way.length);
+            }
+            boolean changed = m.routeDirty || !m.repairing || m.repairPos != rb.pos() || Mathf.dst(m.px, m.py, gx, gy) > 2f || !sameRoute(m.route, route);
+            m.mode = MODE_MOVE;
+            m.px = gx;
+            m.py = gy;
+            m.route = route.length == 0 ? null : route;
+            m.repairPos = rb.pos();
+            m.repairRouteAt = now;
+            m.repairSig = zoneSig(c);
+            m.routeDirty = false;
+            m.turret = -1;
+            m.slot = -1;
+            m.state = ST_IDLE;
+            if(changed) m.needSend = true;
+            m.evaluated = true;
+            return true;
+        }
+        return false;
+    }
+
+    private static boolean sameRoute(float[] a, float[] b){
+        int la = a == null ? 0 : a.length, lb = b == null ? 0 : b.length;
+        if(la != lb) return false;
+        for(int i = 0; i < la; i++){
+            if(Math.abs(a[i] - b[i]) > 2f) return false;
+        }
+        return true;
     }
 
     // ---------------------------------------------------------------- планирование: линия обороны и слоты
@@ -524,7 +662,7 @@ public final class TurretDrain{
     private static void plan(int c, long now){
         catUnits.clear();
         boolean unevaluated = false;
-        long sig = 0x9E3779B97F4A7C15L + hash(Math.round(retreatPx), Math.round(gapPx), 0, 3);
+        long sig = 0x9E3779B97F4A7C15L + hash(Math.round(retreatPx), Math.round(gapPx), Math.round(depthPx * 10f), 3);
 
         for(var e : squad){
             Member m = e.value;
@@ -537,11 +675,8 @@ public final class TurretDrain{
         }
         if(catUnits.isEmpty()) return;
 
+        sig += zoneSig(c);
         Seq<Zone> zs = zones[c];
-        for(int i = 0; i < zs.size; i++){
-            Zone z = zs.get(i);
-            sig += hash(z.pos, Math.round(z.r), z.drain ? 1 : 0, 13);
-        }
 
         if(sig == lastSig[c] && !unevaluated) return;
         if(now - lastReplan[c] < REPLAN_MIN_MS) return;
@@ -592,6 +727,17 @@ public final class TurretDrain{
             else rear(m);
             m.evaluated = true;
         }
+    }
+
+    /** «Подпись» набора зон категории: меняется, когда появилась/пропала турель, изменился радиус или стала (не)разряжаемой. */
+    private static long zoneSig(int c){
+        long sig = 0;
+        Seq<Zone> zs = zones[c];
+        for(int i = 0; i < zs.size; i++){
+            Zone z = zs.get(i);
+            sig += hash(z.pos, Math.round(z.r), z.drain ? 1 : 0, 13);
+        }
+        return sig;
     }
 
     private static boolean banned(Member m, long key, long now){
@@ -667,12 +813,13 @@ public final class TurretDrain{
 
     /**
      * Точки проникновения на внешней границе объединения зон для типа юнита u. Выборка по окружности каждой
-     * разряжаемой турели; точка на линии, если её не накрывает ни одна другая зона. Для неё P - на глубину dip внутрь,
+     * разряжаемой турели; точка на линии, если её не накрывает ни одна другая зона. Для неё P - на глубину dip внутрь
+     * (настройка {@link #depthKey} + допуск прибытия {@link #ARRIVE_TOL}),
      * Q - на retreatPx наружу по нормали; Q и середина отхода обязаны быть вне всех зон, P и Q - проходимы.
      */
     private static void genCands(Cands out, Unit u, Seq<Zone> zs){
         float hs = u.hitSize / 2f;
-        float dip = Mathf.clamp(u.type.speed * DIP_PER_SPEED, DIP_MIN, DIP_MAX);
+        float dip = depthPx + Math.max(ARRIVE_TOL, hs);
         float step = Mathf.clamp(gapPx / 3f, STEP_MIN, STEP_MAX);
 
         for(int zi = 0; zi < zs.size; zi++){
@@ -753,6 +900,7 @@ public final class TurretDrain{
             m.mode = MODE_MOVE;
             m.px = m.qx;
             m.py = m.qy;
+            m.route = null;
             m.needSend = true;
         }else if(m.mode != MODE_MOVE){
             m.mode = MODE_NONE;
@@ -936,7 +1084,11 @@ public final class TurretDrain{
             Unit u = Groups.unit.getByID(e.key);
             if(u == null || !(u.controller() instanceof CommandAI ai) || ai.targetPos != null) continue;
             if(m.mode == MODE_MOVE){
-                if(!u.within(m.px, m.py, 6f * tilesize)) m.needSend = true;
+                //к лечению заново строим маршрут (старый шёл от прежнего положения), к точке отхода - просто шлём ещё раз
+                if(!u.within(m.px, m.py, 6f * tilesize)){
+                    if(m.repairing) m.routeDirty = true;
+                    else m.needSend = true;
+                }
             }else if(m.mode == MODE_CYCLE && m.state == ST_GOING && !m.entered){
                 if(!u.within(m.px, m.py, 6f * tilesize) && !u.within(m.qx, m.qy, 6f * tilesize)){
                     m.state = ST_IDLE;
@@ -957,7 +1109,11 @@ public final class TurretDrain{
                 m.needSend = false;
                 m.sentAt = now;
                 if(ai.hasStance(UnitStance.patrol)) patrolOff.add(e.key);
-                outbox.add(new Order(e.key).add(m.px, m.py));
+                Order o = new Order(e.key);
+                if(m.route != null){
+                    for(int i = 0; i + 1 < m.route.length; i += 2) o.add(m.route[i], m.route[i + 1]);
+                }
+                outbox.add(o.add(m.px, m.py));
             }else if(m.mode == MODE_CYCLE && m.state == ST_IDLE){
                 startTrip(m, u, ai, now);
             }else{

@@ -131,14 +131,37 @@ public class ForceBuildSchematicFeature implements Feature{
         ForceBuildSchematicFeature f = instance;
         if(f == null || !f.isEnabled() || state.isMenu() || player == null || player.dead() || player.unit() == null) return false;
         if(!f.ctrlDown() || line == null || line.isEmpty()) return false;
+        if(f.diagonalClash(line)) return false; //Ctrl зажат ради диагонали, а не ради сноса: строим обычно
         if(f.pending != null) return true; //предыдущая принудительная постройка ещё ждёт сноса - как и раньше, новый клик не принимаем
         Seq<BuildPlan> copy = new Seq<>();
         for(BuildPlan p : line){
             if(p != null && p.block != null && !p.breaking) copy.add(new BuildPlan(p.x, p.y, p.rotation, p.block, p.config));
         }
         if(copy.isEmpty()) return false;
-        f.start(copy, player.unit());
+        f.start(copy, player.unit(), false);
         return true;
+    }
+
+    /**
+     * Клавиша принуждения по умолчанию та же, что у диагональной линии (Ctrl): зажимая Ctrl ради диагонали, игрок
+     * вместе с ней включал и снос. Поэтому, когда обе функции на одной клавише и линия действительно идёт по диагонали
+     * (не вдоль строки/столбца, где диагональ ничего не меняет), Ctrl считается диагональю и принудительная постройка
+     * не срабатывает. Чтобы получить её и на диагонали, достаточно развести клавиши в настройках управления.
+     */
+    boolean diagonalClash(Seq<BuildPlan> line){
+        if(line == null || line.size < 2 || !Binding.sameKey(Binding.forceBuildSchematicModifier, Binding.diagonalPlacement)) return false;
+        return control.input.diagonalLineActive() && !straight(line);
+    }
+
+    /** Все планы в одной строке или в одном столбце: диагональный режим такую линию не меняет. */
+    static boolean straight(Seq<BuildPlan> line){
+        boolean sameX = true, sameY = true;
+        BuildPlan first = line.first();
+        for(BuildPlan p : line){
+            sameX &= p.x == first.x;
+            sameY &= p.y == first.y;
+        }
+        return sameX || sameY;
     }
 
     boolean ctrlDown(){
@@ -164,6 +187,11 @@ public class ForceBuildSchematicFeature implements Feature{
         }else if(control.input.block != null && !Core.scene.hasMouse()){
             Seq<BuildPlan> line = control.input.linePlans;
             if(!line.isEmpty()){
+                //диагональ на той же клавише: принуждения не будет, подсветка сноса только сбила бы с толку
+                if(diagonalClash(line)){
+                    Draw.reset();
+                    return;
+                }
                 //тянут линию: подсвечиваем площадь каждого плана линии
                 for(BuildPlan p : line){
                     int size = p.block != null ? p.block.size : 1;
@@ -256,11 +284,16 @@ public class ForceBuildSchematicFeature implements Feature{
         consumedFrame = Core.graphics.getFrameId(); //selectPlans очищаем ниже, а ввод ещё должен увидеть, что клик уже принят
         selectPlans.clear();
 
-        start(previewPlans, unit);
+        start(previewPlans, unit, true);
     }
 
-    /** Считает diff со стоящим, ставит на снос только нужное и создаёт ожидание (или сразу строит, если сносить нечего). */
-    void start(Seq<BuildPlan> previewPlans, Unit unit){
+    /**
+     * Считает diff со стоящим, ставит на снос только нужное и создаёт ожидание (или сразу строит, если сносить нечего).
+     * @param fillBox true - для СХЕМЫ: заодно сносится всё в её прямоугольнике (схема - это «вот такая площадка»).
+     *                false - для ЛИНИИ блоков: сносится только то, что стоит под самими блоками; прямоугольник вокруг
+     *                диагонали или ломаной (лестницы конвейеров) накрыл бы и не относящиеся к линии постройки.
+     */
+    void start(Seq<BuildPlan> previewPlans, Unit unit, boolean fillBox){
         ObjectSet<Building> keep = new ObjectSet<>();    //уже стоят точно как в схеме - не трогаем
         ObjectSet<Building> replace = new ObjectSet<>(); //ваниль заменит по месту (конвейер на конвейер) - не сносим
         Seq<BuildPlan> toBuild = new Seq<>();
@@ -288,7 +321,7 @@ public class ForceBuildSchematicFeature implements Feature{
             for(Tile t : footprintTiles(p.x, p.y, p.block.size)) tryDemolish(t.x, t.y, unit, seen, demolishTiles, keep, replace);
         }
 
-        if(!previewPlans.isEmpty()){
+        if(fillBox && !previewPlans.isEmpty()){
             int minX = previewPlans.get(0).x, maxX = previewPlans.get(0).x;
             int minY = previewPlans.get(0).y, maxY = previewPlans.get(0).y;
             for(BuildPlan p : previewPlans){

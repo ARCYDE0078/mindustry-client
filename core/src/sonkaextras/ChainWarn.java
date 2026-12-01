@@ -132,6 +132,8 @@ public final class ChainWarn{
             t.sliderPref(TurretDrain.retreatKey, TurretDrain.DEF_RETREAT, 2, 20, 1, v -> v + " " + Core.bundle.get("client.sonka.antisplash.tiles"));
             t.sliderPref(TurretDrain.safeKey, TurretDrain.DEF_SAFE, 0, 15, 1, v -> v + " s");
             t.sliderPref(TurretDrain.gapKey, TurretDrain.DEF_GAP, 3, 20, 1, v -> v + " " + Core.bundle.get("client.sonka.antisplash.tiles"));
+            //глубина захода в зону: ползунок в десятых долях блока (1..30 = 0,1..3 блока)
+            t.sliderPref(TurretDrain.depthKey, TurretDrain.DEF_DEPTH, 1, 30, 1, v -> (v / 10) + "." + (v % 10) + " " + Core.bundle.get("client.sonka.antisplash.tiles"));
             t.checkPref(TurretRanges.minimapKey, true);
             t.checkPref(TurretRanges.minimapEnemyKey, true);
             t.sliderPref(TurretRanges.minimapAlphaKey, 50, 0, 100, 5, v -> v + "%");

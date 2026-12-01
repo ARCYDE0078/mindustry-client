@@ -224,6 +224,20 @@ public class Binding{
         return right != null && Core.input.keyDown(right);
     }
 
+    /**
+     * Привязаны ли две функции к одной и той же клавише (и с теми же модификаторами). По умолчанию «диагональ» и
+     * «принудительная постройка» обе на Ctrl: одно нажатие включает обе сразу, и код, которому важна только одна из них,
+     * должен это учитывать. Не назначенный бинд ни с чем не совпадает.
+     */
+    public static boolean sameKey(KeyBind a, KeyBind b){
+        var x = a.value;
+        var y = b.value;
+        if(x == null || y == null || x.key == null || x.key == KeyCode.unset || x.key == KeyCode.unknown) return false;
+        if(x.key != y.key) return false;
+        KeyCode[] mx = x.modifiers == null ? new KeyCode[0] : x.modifiers, my = y.modifiers == null ? new KeyCode[0] : y.modifiers;
+        return java.util.Arrays.equals(mx, my);
+    }
+
     //dummy static class initializer
     public static void init(){}
 }

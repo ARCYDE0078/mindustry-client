@@ -63,6 +63,7 @@ public class TurretDrainTest{
         Core.settings.put(TurretDrain.retreatKey, TurretDrain.DEF_RETREAT);
         Core.settings.put(TurretDrain.safeKey, TurretDrain.DEF_SAFE);
         Core.settings.put(TurretDrain.gapKey, TurretDrain.DEF_GAP);
+        Core.settings.put(TurretDrain.depthKey, TurretDrain.DEF_DEPTH);
         TurretDrain.resetForTest();
         clock = 1_000_000L;
     }
@@ -353,7 +354,8 @@ public class TurretDrainTest{
 
     @Test
     void surplusUnitsWaitInTheRearAndTakeFreedSpots() throws Exception{
-        Core.settings.put(TurretDrain.gapKey, 12); //на одну турель помещается 2-3 юнита
+        //на одну турель помещается 2-3 юнита (с мелкой глубиной захода точки входа лежат на большей окружности, поэтому интервал побольше)
+        Core.settings.put(TurretDrain.gapKey, 20);
         turret(Blocks.duo, 60, 60, Items.copper);
         Seq<Unit> us = new Seq<>();
         for(int i = 0; i < 8; i++) us.add(unit(UnitTypes.flare, 20, 56 + i));
@@ -402,6 +404,72 @@ public class TurretDrainTest{
         step();
         float hs = u.hitSize / 2f / tilesize, r = rangeOf(t) / tilesize;
         assertEquals(r + hs + 12f, distTiles(m.qx, m.qy, t.x, t.y), 0.2f);
+    }
+
+    /**
+     * Насколько глубоко юнит остановится внутри края зоны (блоков): граница = радиус + полуразмер хитбокса. Точка P
+     * глубже на допуск прибытия CommandAI (юнит останавливается, не долетев до неё на max(5 px, полуразмер)).
+     */
+    float entryDepthTiles(Building t, Unit u, TurretDrain.Member m){
+        float hs = u.hitSize / 2f / tilesize, r = rangeOf(t) / tilesize;
+        return r + hs - distTiles(m.px, m.py, t.x, t.y) - Math.max(5f, u.hitSize / 2f) / tilesize;
+    }
+
+    @Test
+    void entryDepthDefaultsToOneBlockForAnyUnitSpeed(){
+        Building t = turret(Blocks.duo, 60, 60, Items.copper);
+        //быстрый (flare) и медленный (dagger) юниты заходят одинаково неглубоко: глубина больше не зависит от скорости
+        Unit slow = unit(UnitTypes.dagger, 20, 60);
+        TurretDrain.Member ms = join(slow);
+        step();
+        assertEquals(1f, entryDepthTiles(t, slow, ms), 0.05f, "по умолчанию 1 блок");
+
+        TurretDrain.resetForTest();
+        Unit fast = unit(UnitTypes.flare, 20, 60);
+        TurretDrain.Member mf = join(fast);
+        step();
+        assertEquals(1f, entryDepthTiles(t, fast, mf), 0.05f, "быстрому - те же 1 блок, а не больше");
+    }
+
+    @Test
+    void entryDepthSettingRangesFromOneTenthToThreeBlocks(){
+        Building t = turret(Blocks.duo, 60, 60, Items.copper);
+        for(int tenth : new int[]{1, 5, 20, 30}){
+            Core.settings.put(TurretDrain.depthKey, tenth);
+            TurretDrain.resetForTest();
+            Unit u = unit(UnitTypes.dagger, 20, 60);
+            TurretDrain.Member m = join(u);
+            step();
+            assertEquals(tenth / 10f, entryDepthTiles(t, u, m), 0.05f, "ползунок " + tenth + " = " + tenth / 10f + " блока");
+            u.remove();
+        }
+    }
+
+    @Test
+    void entryDepthSettingIsClamped(){
+        Building t = turret(Blocks.duo, 60, 60, Items.copper);
+        Core.settings.put(TurretDrain.depthKey, 500);
+        Unit u = unit(UnitTypes.dagger, 20, 60);
+        TurretDrain.Member m = join(u);
+        step();
+        assertEquals(3f, entryDepthTiles(t, u, m), 0.05f, "больше трёх блоков не бывает");
+        Core.settings.put(TurretDrain.depthKey, 0);
+        TurretDrain.resetForTest();
+        m = join(u);
+        step();
+        assertEquals(0.1f, entryDepthTiles(t, u, m), 0.05f, "и меньше 0,1 блока тоже");
+    }
+
+    @Test
+    void changingDepthReplansAlreadyPlacedUnits(){
+        Building t = turret(Blocks.duo, 60, 60, Items.copper);
+        Unit u = unit(UnitTypes.dagger, 20, 60);
+        TurretDrain.Member m = join(u);
+        step();
+        assertEquals(1f, entryDepthTiles(t, u, m), 0.05f);
+        Core.settings.put(TurretDrain.depthKey, 25);
+        step();
+        assertEquals(2.5f, entryDepthTiles(t, u, m), 0.05f, "новое значение подхвачено без перезапуска режима");
     }
 
     @Test
@@ -573,7 +641,7 @@ public class TurretDrainTest{
         //кольцо стен вокруг турели шире её радиуса: входа пешком нет
         for(int x = 30; x <= 90; x++) for(int y = 30; y <= 90; y++){
             float d = Mathf.dst(x, y, 60, 60);
-            if(d > 12f && d < 20f) world.tile(x, y).setBlock(Blocks.copperWall, Team.derelict, 0);
+            if(d > 12f && d < 24f) world.tile(x, y).setBlock(Blocks.copperWall, Team.derelict, 0);
         }
         TurretDrain.Member m = join(unit(UnitTypes.dagger, 20, 60));
         step();
@@ -864,5 +932,165 @@ public class TurretDrainTest{
         step();
         assertFalse(m.repairing);
         assertEquals(CYCLE, m.mode);
+    }
+
+    // ------------------------------------------------------------------ безопасный путь к лечению
+
+    /** Точки приказа юниту: цель и очередь (в том порядке, в каком он их пройдёт). */
+    Seq<Vec2> orderPoints(Unit u){
+        CommandAI ai = (CommandAI)u.controller();
+        Seq<Vec2> out = new Seq<>();
+        if(ai.targetPos != null) out.add(new Vec2(ai.targetPos));
+        for(Position p : ai.commandQueue) out.add(new Vec2(p.getX(), p.getY()));
+        return out;
+    }
+
+    /** Путь юнит -> точки приказа не заходит ни в одну зону категории (с запасом на хитбокс). */
+    void assertPathClear(Unit u, int category, Seq<Vec2> pts){
+        float px = u.x, py = u.y, hs = u.hitSize / 2f;
+        for(Vec2 p : pts){
+            for(var z : TurretDrain.zonesOf(category)){
+                float d = Intersector.distanceSegmentPoint(px, py, p.x, p.y, z.x, z.y);
+                assertTrue(d >= z.r + hs - 0.6f, "отрезок (" + px + "," + py + ")->(" + p.x + "," + p.y + ") задевает зону турели " + z.pos + ": " + d + " < " + (z.r + hs));
+            }
+            px = p.x;
+            py = p.y;
+        }
+    }
+
+    @Test
+    void repairFlightGoesAroundTheTurretZoneInsteadOfThroughIt(){
+        //между юнитом и ремонтным пунктом стоит вражеская турель: прямая линия прошла бы через её зону
+        Building t = turret(Blocks.duo, 60, 60, Items.copper);
+        world.tile(100, 60).setBlock(Blocks.repairPoint, Team.sharded, 0);
+        Unit u = unit(UnitTypes.flare, 20, 60);
+        u.health = u.maxHealth * 0.2f;
+        TurretDrain.Member m = join(u);
+        step();
+
+        assertTrue(m.repairing, "летит лечиться");
+        Seq<Vec2> pts = orderPoints(u);
+        assertTrue(pts.size >= 2, "кроме цели есть точки обхода: " + pts.size);
+        assertPathClear(u, 0, pts);
+        assertTrue(Mathf.dst(pts.peek().x, pts.peek().y, 100 * tilesize, 60 * tilesize) < 6f * tilesize, "а в конце - у ремонтного пункта");
+        //обход разумный, а не крюк через полкарты
+        float len = 0f, px = u.x, py = u.y;
+        for(Vec2 p : pts){
+            len += Mathf.dst(px, py, p.x, p.y);
+            px = p.x;
+            py = p.y;
+        }
+        assertTrue(len < Mathf.dst(u.x, u.y, 100 * tilesize, 60 * tilesize) * 1.6f, "длина обхода " + len);
+    }
+
+    @Test
+    void repairFlightIsStraightWhenNothingBlocksIt(){
+        turret(Blocks.duo, 60, 90, Items.copper);
+        world.tile(30, 60).setBlock(Blocks.repairPoint, Team.sharded, 0);
+        Unit u = unit(UnitTypes.flare, 20, 60);
+        u.health = u.maxHealth * 0.2f;
+        TurretDrain.Member m = join(u);
+        step();
+        assertTrue(m.repairing);
+        assertEquals(1, orderPoints(u).size, "без помех - один приказ «в точку»");
+    }
+
+    @Test
+    void groundOnlyTurretDoesNotDetourAFlyingRepair(){
+        //Ripple бьёт только по земле: самолёту от неё обходить нечего
+        Building t = turret(Blocks.ripple, 60, 60, Items.graphite);
+        world.tile(110, 60).setBlock(Blocks.repairPoint, Team.sharded, 0);
+        Unit u = unit(UnitTypes.flare, 20, 60);
+        u.health = u.maxHealth * 0.2f;
+        TurretDrain.Member m = join(u);
+        step();
+        assertTrue(m.repairing);
+        assertEquals(1, orderPoints(u).size, "воздушному юниту наземная турель не помеха");
+    }
+
+    @Test
+    void repairPointInsideTheEnemyZoneIsSkippedForAnotherOne(){
+        turret(Blocks.duo, 60, 60, Items.copper);
+        world.tile(62, 60).setBlock(Blocks.repairPoint, Team.sharded, 0); //почти под турелью - лечиться там нельзя
+        world.tile(30, 90).setBlock(Blocks.repairPoint, Team.sharded, 0);
+        Building safe = world.tile(30, 90).build;
+        Unit u = unit(UnitTypes.flare, 38, 60); //вне зоны (радиус ~20 блоков), и пункт под турелью ближе безопасного
+        u.health = u.maxHealth * 0.2f;
+        TurretDrain.Member m = join(u);
+        step();
+        assertTrue(m.repairing, "нашёлся безопасный пункт");
+        assertEquals(safe.pos(), m.repairPos, "выбран тот, что вне зоны");
+        assertPathClear(u, 0, orderPoints(u));
+    }
+
+    @Test
+    void noSafeRepairMeansKeepDrainingAndRetryLater(){
+        Building t = turret(Blocks.duo, 60, 60, Items.copper);
+        world.tile(62, 60).setBlock(Blocks.repairPoint, Team.sharded, 0); //единственный пункт - внутри зоны
+        Unit u = unit(UnitTypes.flare, 20, 60);
+        u.health = u.maxHealth * 0.2f;
+        TurretDrain.Member m = join(u);
+        step();
+        assertFalse(m.repairing, "безопасно долететь некуда - не лезем под огонь ради лечения");
+        assertEquals(CYCLE, m.mode, "продолжает разряжать");
+        assertEquals(t.pos(), m.turret);
+    }
+
+    @Test
+    void repairRouteIsRebuiltWhenANewTurretAppearsOnTheWay(){
+        world.tile(100, 60).setBlock(Blocks.repairPoint, Team.sharded, 0);
+        Unit u = unit(UnitTypes.flare, 20, 60);
+        u.health = u.maxHealth * 0.2f;
+        TurretDrain.Member m = join(u);
+        step();
+        assertTrue(m.repairing);
+        assertEquals(1, orderPoints(u).size, "пока турелей нет - напрямую");
+
+        turret(Blocks.duo, 60, 60, Items.copper); //появилась на пути
+        step();
+        assertTrue(m.repairing, "лечение не бросили");
+        Seq<Vec2> pts = orderPoints(u);
+        assertTrue(pts.size >= 2, "маршрут перестроен с обходом: " + pts.size);
+        assertPathClear(u, 0, pts);
+    }
+
+    @Test
+    void unitAlreadyInsideAZoneLeavesItFirstThenFliesAround(){
+        Building t = turret(Blocks.duo, 60, 60, Items.copper);
+        world.tile(100, 60).setBlock(Blocks.repairPoint, Team.sharded, 0);
+        float r = rangeOf(t) / tilesize;
+        Unit u = unit(UnitTypes.flare, 60 - r + 3f, 60); //внутри зоны, у её западного края
+        u.health = u.maxHealth * 0.2f;
+        TurretDrain.Member m = join(u);
+        step();
+        assertTrue(m.repairing);
+        Seq<Vec2> pts = orderPoints(u);
+        Vec2 first = pts.first();
+        assertTrue(Mathf.dst(first.x, first.y, t.x, t.y) > rangeOf(t) + u.hitSize / 2f, "первая точка уже вне зоны");
+        assertTrue(first.x < u.x, "и выход - кратчайшим путём наружу (на запад), а не сквозь турель");
+        //дальше от точки выхода - чистый путь
+        Unit ghost = unit(UnitTypes.flare, first.x / tilesize, first.y / tilesize);
+        Seq<Vec2> rest = new Seq<>();
+        for(int i = 1; i < pts.size; i++) rest.add(pts.get(i));
+        assertPathClear(ghost, 0, rest);
+    }
+
+    @Test
+    void groundRepairWaypointsAreWalkable(){
+        Building t = turret(Blocks.duo, 60, 60, Items.copper);
+        world.tile(100, 60).setBlock(Blocks.repairPoint, Team.sharded, 0);
+        Unit u = unit(UnitTypes.dagger, 20, 60);
+        u.health = u.maxHealth * 0.2f;
+        TurretDrain.Member m = join(u);
+        step();
+        assertTrue(m.repairing);
+        Seq<Vec2> pts = orderPoints(u);
+        assertTrue(pts.size >= 2, "наземному тоже нужен обход зоны");
+        for(Vec2 p : pts){
+            Tile tile = world.tileWorld(p.x, p.y);
+            assertNotNull(tile);
+            assertTrue(u.canPass(tile.x, tile.y), "точка маршрута проходима: " + tile.x + "," + tile.y);
+        }
+        assertPathClear(u, 1, pts);
     }
 }

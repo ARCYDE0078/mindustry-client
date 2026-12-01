@@ -3041,8 +3041,8 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
         rotation * 90 - 90);
     }
 
-    void iterateLine(int startX, int startY, int endX, int endY, Cons<PlaceLine> cons){
-        Seq<Point2> points;
+    /** Диагональный режим линии по клавише/настройкам, ещё без учёта того, разрешает ли его выбранный блок. */
+    boolean diagonalRequested(){
         boolean diagonal = Core.input.keyDown(Binding.diagonalPlacement);
 
         if(Core.settings.getBool("swapdiagonal") && mobile){
@@ -3052,6 +3052,17 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
         if(block != null && block.swapDiagonalPlacement){
             diagonal = !diagonal;
         }
+        return diagonal;
+    }
+
+    /** Линия, которую тянут сейчас, строится диагональным путём (sonka: нужно принудительной постройке, у неё та же клавиша Ctrl). */
+    public boolean diagonalLineActive(){
+        return diagonalRequested() && (block == null || block.allowDiagonal);
+    }
+
+    void iterateLine(int startX, int startY, int endX, int endY, Cons<PlaceLine> cons){
+        Seq<Point2> points;
+        boolean diagonal = diagonalRequested();
 
         int endRotation = -1;
         var start = world.build(startX, startY);
