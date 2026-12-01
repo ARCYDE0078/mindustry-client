@@ -8,6 +8,7 @@ import arc.scene.ui.layout.Table;
 import mindustry.content.Blocks;
 import mindustry.ui.Styles;
 import mindustry.world.Block;
+import qol.modulepanel.ModuleActions;
 import qol.ui.QolWindow;
 
 import java.util.function.BooleanSupplier;
@@ -43,6 +44,8 @@ public class ToolbarWindow extends QolWindow{
     public static boolean junctionBuildActive = false;
 
     static final float BUTTON_SIZE = 42f;
+    /** Раздел каталога единой панели модулей. */
+    static final String GROUP = "qol.feature.bridge-to-core.title";
 
     public ToolbarWindow(){
         super("bridge-to-core", "qol.feature.bridge-to-core.title");
@@ -51,6 +54,7 @@ public class ToolbarWindow extends QolWindow{
         //whatever the base class already installed.
         visible(() -> state.isGame() && ui.hudfrag.shown);
         rebuild();
+        registerWhileMinimized();
     }
 
     @Override
@@ -90,6 +94,9 @@ public class ToolbarWindow extends QolWindow{
         btn.update(() -> btn.setChecked(active == mode));
         btn.addListener(new Tooltip(t -> t.background(null).add(tooltip)));
         buttons.add(btn);
+        //та же кнопка доступна для единой панели модулей (qol.modulepanel)
+        ModuleActions.toggle(GROUP, ModuleActions.key(tooltip), ModuleActions.key(tooltip), new TextureRegionDrawable(block.uiIcon),
+            () -> active == mode, null, () -> active = active == mode ? null : mode);
     }
 
     static void addBuildToggleButton(Table buttons, TextureRegion icon, String tooltip, BooleanSupplier getChecked, Consumer<Boolean> onToggle){
@@ -98,5 +105,7 @@ public class ToolbarWindow extends QolWindow{
         btn.update(() -> btn.setChecked(getChecked.getAsBoolean()));
         btn.addListener(new Tooltip(t -> t.background(null).add(tooltip)));
         buttons.add(btn);
+        ModuleActions.toggle(GROUP, ModuleActions.key(tooltip), ModuleActions.key(tooltip), new TextureRegionDrawable(icon),
+            getChecked::getAsBoolean, null, () -> onToggle.accept(!getChecked.getAsBoolean()));
     }
 }

@@ -21,6 +21,7 @@ import qol.controlhelper.core.PowerNetworkReconnector;
 import qol.controlhelper.core.buildingsdepowerer.BuildingsDepowerer;
 import qol.controlhelper.core.buildingsdepowerer.FactoriesDepowerer;
 import qol.controlhelper.core.buildingsdepowerer.ProducersDepowerer;
+import qol.modulepanel.ModuleActions;
 import qol.ui.QolWindow;
 
 import java.util.function.BooleanSupplier;
@@ -44,6 +45,8 @@ import static mindustry.Vars.ui;
  */
 public class ControlHelperWindow extends QolWindow{
     static final float BUTTON_SIZE = 42f;
+    /** Раздел каталога единой панели модулей. */
+    static final String GROUP = "qol.feature.control-helper.title";
 
     boolean factoriesDepowered = false;
     boolean producersDepowered = false;
@@ -65,6 +68,7 @@ public class ControlHelperWindow extends QolWindow{
         //whatever the base class already installed.
         visible(() -> state.isGame() && ui.hudfrag.shown);
         rebuild();
+        registerWhileMinimized();
     }
 
     @Override
@@ -153,6 +157,9 @@ public class ControlHelperWindow extends QolWindow{
         btn.update(() -> btn.setChecked(getChecked.getAsBoolean()));
         btn.addListener(new Tooltip(t -> t.background(null).add(tooltip)));
         buttons.add(btn);
+        //та же кнопка доступна для единой панели модулей (qol.modulepanel)
+        ModuleActions.toggle(GROUP, ModuleActions.key(tooltip), ModuleActions.key(tooltip), new TextureRegionDrawable(icon),
+            getChecked::getAsBoolean, null, () -> onToggle.accept(!getChecked.getAsBoolean()));
     }
 
     /** Plain button, no checked/on-off state - fires {@code action} every click, {@link Styles#squarei} instead of the toggle style so it never looks pressed-in. */
@@ -161,5 +168,6 @@ public class ControlHelperWindow extends QolWindow{
         btn.clicked(action);
         btn.addListener(new Tooltip(t -> t.background(null).add(tooltip)));
         buttons.add(btn);
+        ModuleActions.action(GROUP, ModuleActions.key(tooltip), ModuleActions.key(tooltip), new TextureRegionDrawable(icon), null, action);
     }
 }

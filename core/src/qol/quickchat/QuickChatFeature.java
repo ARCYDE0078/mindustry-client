@@ -12,6 +12,7 @@ import mindustry.ui.dialogs.BaseDialog;
 import mindustry.ui.dialogs.SettingsMenuDialog.SettingsTable;
 import qol.core.ChatSender;
 import qol.core.Feature;
+import qol.modulepanel.ModuleActions;
 import qol.ui.DragIconButton;
 
 import static arc.Core.graphics;
@@ -53,6 +54,12 @@ public class QuickChatFeature implements Feature{
             dialog.show();
         });
         btn.visible(() -> isEnabled() && state.isGame() && ui.hudfrag.shown);
+        //та же кнопка для единой панели модулей (qol.modulepanel)
+        ModuleActions.action("qol.feature.quick-chat.title", "qol-quickchat-btn", "qol.feature.quick-chat.title", Icon.chat,
+            () -> isEnabled() && state.isGame(), () -> {
+                showMainMenu();
+                dialog.show();
+            });
 
         Events.on(WorldLoadEvent.class, e -> {
             Jval data = loadData();

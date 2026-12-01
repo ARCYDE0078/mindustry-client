@@ -122,6 +122,15 @@ public class QolWindow extends Table{
         pack();
     }
 
+    /**
+     * Окно, свёрнутое с прошлого сеанса, не зовёт {@link #setupCont} - а кнопки окон регистрируют себя в
+     * {@link qol.modulepanel.ModuleActions} именно там. Вызов в конце конструктора прогоняет построение на пустой
+     * таблице: регистрация происходит, на экран ничего не попадает.
+     */
+    protected final void registerWhileMinimized(){
+        if(minimized) setupCont(new Table());
+    }
+
     void setupDrag(){
         titlePane.addListener(new InputListener(){
             @Override

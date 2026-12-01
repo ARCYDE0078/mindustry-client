@@ -8,6 +8,7 @@ import mindustry.game.EventType.WorldLoadEvent;
 import mindustry.gen.Icon;
 import mindustry.ui.dialogs.SettingsMenuDialog.SettingsTable;
 import qol.core.Feature;
+import qol.modulepanel.ModuleActions;
 import qol.ui.DragIconButton;
 
 import static arc.Core.graphics;
@@ -28,6 +29,9 @@ import static mindustry.Vars.ui;
  * {@link qol.controlhelper.core.HandMiner} already flips temporarily for hand-mining.
  */
 public class QuickTogglesFeature implements Feature{
+    /** Раздел каталога единой панели модулей. */
+    static final String GROUP = "qol.feature.quick-toggles.title";
+
     boolean cameraLocked;
     final Vec2 lockPos = new Vec2();
 
@@ -45,16 +49,15 @@ public class QuickTogglesFeature implements Feature{
 
     @Override
     public void init(){
-        lockBtn = new DragIconButton("qol-quicktoggles-lock", Icon.eye, 44f, 20f, graphics.getHeight() - 150f, () -> {
-            cameraLocked = !cameraLocked;
-            if(cameraLocked && player != null && player.unit() != null){
-                lockPos.set(player.unit().x, player.unit().y);
-            }
-        });
+        lockBtn = new DragIconButton("qol-quicktoggles-lock", Icon.eye, 44f, 20f, graphics.getHeight() - 150f, this::toggleLock);
 
-        pauseBtn = new DragIconButton("qol-quicktoggles-pause", Icon.pause, 44f, 20f, graphics.getHeight() - 200f, () -> {
-            if(control.input != null) control.input.isBuilding = !control.input.isBuilding;
-        });
+        pauseBtn = new DragIconButton("qol-quicktoggles-pause", Icon.pause, 44f, 20f, graphics.getHeight() - 200f, this::togglePause);
+
+        //те же две кнопки для единой панели модулей (qol.modulepanel); состояние читается из тех же полей
+        ModuleActions.toggle(GROUP, "qol-quicktoggles-lock", "qol.quick-toggles.lock", Icon.eye,
+            () -> cameraLocked, () -> isEnabled() && state.isGame(), () -> toggleLock());
+        ModuleActions.toggle(GROUP, "qol-quicktoggles-pause", "qol.quick-toggles.pause", Icon.pause,
+            () -> control.input != null && !control.input.isBuilding, () -> isEnabled() && state.isGame(), () -> togglePause());
 
         lockBtn.visible(() -> isEnabled() && state.isGame() && ui.hudfrag.shown);
         pauseBtn.visible(() -> isEnabled() && state.isGame() && ui.hudfrag.shown);
@@ -76,6 +79,17 @@ public class QuickTogglesFeature implements Feature{
                 pauseBtn.btn.setColor(control.input.isBuilding ? Color.white : Color.scarlet);
             }
         });
+    }
+
+    void toggleLock(){
+        cameraLocked = !cameraLocked;
+        if(cameraLocked && player != null && player.unit() != null){
+            lockPos.set(player.unit().x, player.unit().y);
+        }
+    }
+
+    void togglePause(){
+        if(control.input != null) control.input.isBuilding = !control.input.isBuilding;
     }
 
     @Override

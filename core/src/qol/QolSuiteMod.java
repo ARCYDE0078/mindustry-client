@@ -86,6 +86,8 @@ public class QolSuiteMod{
         //the player eye/name markers.
         features.add(new CrawlerControlFeature());
         features.add(new CopyAnywhereFeature());
+        //последней: панель модулей собирает кнопки остальных окон из реестра ModuleActions
+        features.add(new qol.modulepanel.ModulePanelFeature());
 
         Events.on(WorldLoadEvent.class, e -> {
             UnitClaims.clear();

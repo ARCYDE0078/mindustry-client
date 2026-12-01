@@ -17,6 +17,7 @@ import mindustry.gen.Icon;
 import mindustrytool.features.FeatureManager;
 import mindustrytool.features.quickaccess.QuickAccessFeature;
 import qol.core.Feature;
+import qol.modulepanel.ModuleActions;
 import scheme.SchemeVars;
 import sonkaextras.UiStyle;
 
@@ -51,12 +52,15 @@ import static mindustry.Vars.ui;
 public class Hub extends QolWindow{
 
     final Seq<Feature> features;
+    /** Раздел каталога единой панели модулей для тумблеров, которые строятся сейчас (см. {@link #section}). */
+    String curGroup = "qol.hub.sec.windows";
 
     public Hub(Seq<Feature> features){
         super("qol-hub", "qol.hub.title");
         this.features = features;
         visible(() -> state.isGame() && ui.hudfrag.shown);
         rebuild();
+        registerWhileMinimized();
     }
 
     @Override
@@ -75,6 +79,13 @@ public class Hub extends QolWindow{
             btn.setDisabled(() -> !f.isEnabled());
             btn.addListener(new Tooltip(t -> t.background(null).add(Core.bundle.get(f.titleKey(), f.titleKey()))));
             titleExtras.add(btn);
+            //окно самой панели модулей в каталоге не нужно: спрятав себя с неё, его пришлось бы возвращать отсюда
+            if(!(f instanceof qol.modulepanel.ModulePanelFeature)){
+                ModuleActions.toggle("qol.hub.sec.windows", "window-" + f.id(), f.titleKey(), Icon.list,
+                    win::attached, f::isEnabled, () -> {
+                        if(win.attached()) win.detach(); else win.attach();
+                    });
+            }
         }
         ImageButton settingsBtn = new ImageButton(Icon.settings, UiStyle.titleButton());
         settingsBtn.clicked(() -> {
@@ -150,6 +161,7 @@ public class Hub extends QolWindow{
      * rows align vertically across sections for free.
      */
     void section(Table cont, String titleKey, Cons<Table> builder){
+        curGroup = titleKey;
         var label = cont.add(Core.bundle.get(titleKey, titleKey)).left().padRight(8f).get();
         label.setColor(Color.lightGray);
         label.setFontScale(0.9f);
@@ -171,6 +183,8 @@ public class Hub extends QolWindow{
         btn.setDisabled(() -> !available.get());
         btn.addListener(new Tooltip(tt -> tt.background(null).add(Core.bundle.get(tooltipKey, tooltipKey))));
         t.add(btn);
+        //тот же тумблер для единой панели модулей (qol.modulepanel)
+        ModuleActions.toggle(curGroup, "hub-" + tooltipKey, tooltipKey, icon, checked, available, clicked);
     }
 
     /**
