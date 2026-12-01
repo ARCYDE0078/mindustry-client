@@ -11,6 +11,7 @@ import mindustry.game.*;
 import mindustry.game.EventType.*;
 import mindustry.gen.*;
 import mindustry.world.*;
+import mindustry.world.blocks.defense.turrets.Turret;
 import mindustry.world.blocks.defense.turrets.Turret.*;
 import mindustry.world.blocks.logic.LogicBlock;
 import mindustry.world.blocks.logic.LogicBlock.*;
@@ -292,6 +293,10 @@ public final class ProcDriver{
         public static final float HEAL_HOLD = 60f;
 
         public final Seq<Building> chargedTurrets = new Seq<>();
+        /** Видимые вражеские турели, которые НЕ заряжены (нет патронов/энергии, выключены): роль их не бьёт, но в окне объясняет почему. */
+        public final Seq<Building> emptyTurrets = new Seq<>();
+        /** Вражеские турели в тумане войны: их состояние клиенту неизвестно, роли они не цель. */
+        public final Seq<Building> foggedTurrets = new Seq<>();
         /** Только РАБОТАЮЩИЕ ремонтные постройки (см. {@link #working}). */
         public final Seq<Building> repairs = new Seq<>();
         /** Сколько ремонтных построек НЕ работает (нет питания/выключены): в зону лечения они не входят. */
@@ -308,13 +313,17 @@ public final class ProcDriver{
         public void refresh(Team t){
             team = t;
             chargedTurrets.clear();
+            emptyTurrets.clear();
+            foggedTurrets.clear();
             repairs.clear();
             repairsAll.clear();
             repairsOff = 0;
             var turrets = indexer.getEnemy(t, BlockFlag.turret);
             for(int i = 0; i < turrets.size; i++){
                 var b = turrets.get(i);
-                if(charged(b) && !b.inFogTo(t)) chargedTurrets.add(b);
+                if(b.inFogTo(t)) foggedTurrets.add(b);
+                else if(charged(b)) chargedTurrets.add(b);
+                else emptyTurrets.add(b);
             }
             //ремонт считаем и «в тумане»: потерять защиту юнита из-за тумана хуже, чем лишний раз не выстрелить
             var rep = indexer.getEnemy(t, BlockFlag.repair);
@@ -384,7 +393,38 @@ public final class ProcDriver{
      */
     public static boolean charged(Building b){
         if(!(b instanceof TurretBuild t) || !t.isValid() || !t.enabled) return false;
-        if(!t.hasAmmo()) return false;
+        if(!t.hasAmmo() && !hasStoredAmmo(t)) return false;
         return t.block.consPower == null || t.power == null || t.power.status > 0.25f;
+    }
+
+    /**
+     * Патроны лежат в самой турели (список ammo, синхронизируется сервером), независимо от расчёта потребления.
+     * {@code hasAmmo()} у ЧУЖОЙ турели зависит от {@code potentialEfficiency}, который пересчитывает тик здания на
+     * клиенте; пока он не отработал (свежий снимок, пауза, смена мира) заряженная турель выглядит пустой, и Рябь
+     * «не видит целей». Ложное «заряжена» дёшево (снаряды упадут на турель, а турели и так цель), ложное «пуста» - роль мертва.
+     */
+    private static boolean hasStoredAmmo(TurretBuild t){
+        if(!(t.block instanceof Turret turret)) return false;
+        for(int i = 0; i < t.ammo.size; i++){
+            if(t.ammo.get(i).amount >= turret.ammoPerShot) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Почему вражеская турель не считается заряженной (для окна роли; строка уже локализована). Отдельно различаем
+     * «патронов нет совсем» и «патроны есть, но на выстрел не хватает».
+     */
+    public static String whyNot(Building b){
+        if(!(b instanceof TurretBuild t)) return Core.bundle.get("client.sonka.procdriver.why.other");
+        if(!t.isValid()) return Core.bundle.get("client.sonka.procdriver.why.dead");
+        if(!t.enabled) return Core.bundle.get("client.sonka.procdriver.why.disabled");
+        if(!t.hasAmmo()){
+            int total = t instanceof mindustry.world.blocks.defense.turrets.ItemTurret.ItemTurretBuild it ? it.totalAmmo : 0;
+            return total > 0
+                ? Core.bundle.format("client.sonka.procdriver.why.unsure", total)
+                : Core.bundle.get("client.sonka.procdriver.why.noammo");
+        }
+        return Core.bundle.format("client.sonka.procdriver.why.nopower", Math.round(t.power == null ? 0f : t.power.status * 100f));
     }
 }

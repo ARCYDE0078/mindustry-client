@@ -59,7 +59,7 @@ public class RippleRole implements ProcRole{
             if(st.length() > 0) st.append("; ");
             if(best == null){
                 sb.append(ProcDriver.shoot(l.name, t.x, t.y, false));
-                st.append(Core.bundle.format("client.sonka.procdriver.st.idle", l.name));
+                st.append(Core.bundle.format("client.sonka.procdriver.st.idle", l.name)).append(". ").append(why(t, reach, min, scan));
             }else{
                 //центр здания, но не дальше дальности: иначе снаряд клампится по дальности и недолетает -
                 //дальше долетают осколки (радиус выше)
@@ -80,6 +80,48 @@ public class RippleRole implements ProcRole{
             return null;
         }
         ProcDriver.status(proc, st.toString());
+        return sb.toString();
+    }
+
+    /**
+     * Разбор «нечего бить»: сколько вражеских турелей вообще есть, сколько из них в радиусе этой Ряби и почему они
+     * не цели (пустые / в тумане / ближе минимума), плюс ближайшая турель и причина, по которой она не заряжена.
+     * Без этого «нет целей» не отличить от «целей нет в радиусе» и «клиент считает турели пустыми».
+     */
+    private static String why(Turret.TurretBuild t, float reach, float min, ProcDriver.Scan scan){
+        int total = scan.chargedTurrets.size + scan.emptyTurrets.size + scan.foggedTurrets.size;
+        if(total == 0) return Core.bundle.get("client.sonka.procdriver.why.none");
+
+        int empty = 0, fog = 0, close = 0;
+        Building nearestEmpty = null;
+        float nd = Float.MAX_VALUE, ned = Float.MAX_VALUE;
+        for(int i = 0; i < scan.emptyTurrets.size; i++){
+            var e = scan.emptyTurrets.get(i);
+            float d = t.dst(e);
+            if(d < nd) nd = d;
+            if(d - e.block.size * tilesize / 2f > reach) continue;
+            empty++;
+            if(d < ned){ ned = d; nearestEmpty = e; }
+        }
+        for(int i = 0; i < scan.foggedTurrets.size; i++){
+            var e = scan.foggedTurrets.get(i);
+            float d = t.dst(e);
+            if(d < nd) nd = d;
+            if(d - e.block.size * tilesize / 2f <= reach) fog++;
+        }
+        for(int i = 0; i < scan.chargedTurrets.size; i++){
+            var e = scan.chargedTurrets.get(i);
+            float d = t.dst(e);
+            if(d < nd) nd = d;
+            if(d < min && d - e.block.size * tilesize / 2f <= reach) close++;
+        }
+
+        var sb = new StringBuilder(Core.bundle.format("client.sonka.procdriver.why.counts",
+            total, Math.round(reach / tilesize), empty, fog, close, Math.round(nd / tilesize)));
+        if(nearestEmpty != null){
+            sb.append(' ').append(Core.bundle.format("client.sonka.procdriver.why.nearest",
+                nearestEmpty.block.localizedName, nearestEmpty.tileX(), nearestEmpty.tileY(), ProcDriver.whyNot(nearestEmpty)));
+        }
         return sb.toString();
     }
 }
