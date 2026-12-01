@@ -143,6 +143,10 @@ public final class ChainWarn{
             t.checkPref(BridgeLinkFix.key, true);
             //СКМ по руде = лучший доступный бур (sonkaextras.BestDrillPick) - тумблер, чтобы можно было вернуть ваниль
             t.checkPref(BestDrillPick.settingKey, true);
+            //клиент как «мозг» процессоров (procdriver) и курсор-мимик
+            t.checkPref(sonkaextras.procdriver.ProcDriver.enabledKey, true);
+            t.checkPref(CursorMimic.enabledKey, false);
+            t.sliderPref(CursorMimic.intervalKey, 45, 10, 180, 5, v -> v + " s");
             //пер-панельный масштаб нативных HUD-панелей (PanelScale/ChatFragment.draw). Секция
             //Sonka Extras, а не вкладка Graphics: все sonka-фичи движка живут одной секцией, а поиск
             //настроек всё равно находит их с любой вкладки. Всё применяется вживую, без рестарта
