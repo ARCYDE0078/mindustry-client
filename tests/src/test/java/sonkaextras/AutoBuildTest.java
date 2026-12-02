@@ -465,6 +465,24 @@ public class AutoBuildTest{
     }
 
     @Test
+    void claimWritesProcessorCodeImmediately(){
+        var proc = roleProcessor(5, 5);
+        human();
+        polys(2, 40 * tilesize, 40 * tilesize);
+        tick(); //юниты попадают в данные команды только после тика
+        ClientVars.configs.clear();
+        assertEquals(4, AutoBuildShift.claim(line(Blocks.conveyor, 30, 30, 4, 1)));
+        //запись уже в голове очереди конфигов, ждать скан драйвера не нужно
+        assertEquals(1, ClientVars.configs.size(), "код процессора отправлен сразу");
+        var req = (mindustry.client.utils.ConfigRequest)ClientVars.configs.peekFirst();
+        assertEquals(proc.tileX(), req.x);
+        assertEquals(proc.tileY(), req.y);
+        //второй Shift-постановкой подряд тот же код не дублируется, пока первый не принят - но новая схема даёт новый код
+        assertEquals(2, AutoBuildShift.claim(line(Blocks.conveyor, 30, 34, 2, 1)));
+        assertEquals(2, ClientVars.configs.size());
+    }
+
+    @Test
     void takenSchematicIsBuiltByProcessor(){
         var proc = roleProcessor(5, 5);
         human();

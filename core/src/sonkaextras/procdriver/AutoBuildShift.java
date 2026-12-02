@@ -117,6 +117,8 @@ public final class AutoBuildShift{
         int n = AutoBuildRole.jobOrCreate(proc).take(plans);
         if(n > 0){
             plans.removeAll(AutoBuildJob::takes);
+            //код с новыми планами уходит в процессор сразу, а не со следующим сканом (юниты берутся за дело без паузы)
+            ProcDriver.writeNow(proc);
             if(ui != null) ui.showInfoToast(Core.bundle.format("client.sonka.autobuild.shift", n, proc.tileX(), proc.tileY()), 3f);
         }
         return n;

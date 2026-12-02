@@ -150,6 +150,34 @@ public final class ProcDriver{
         ClientVars.configs.addFirst(new ConfigRequest(proc, LogicBlock.compress(code, proc.relativeConnections())));
     }
 
+    /**
+     * Записать код роли в процессор НЕМЕДЛЕННО, не дожидаясь очередного скана (до 6 тиков) и очереди обычных записей:
+     * запись встаёт в голову очереди конфигов. Для действий игрока вроде Shift-постановки схемы - пусть юниты берутся
+     * за дело сразу. Если сейчас нельзя (роль ничего не пишет / тот же код уже в пути / исчерпан лимит сервера),
+     * ничего не делает - обычный скан доделает.
+     * @return true, если запись поставлена в очередь
+     */
+    public static boolean writeNow(LogicBuild proc){
+        if(!enabled() || proc == null || !proc.isValid()) return false;
+        var role = roleOf(proc.code);
+        if(role == null) return false;
+        //срочный запрос игрока может уйти в небольшой долг по бюджету (как «замолчать»), но не больше
+        if(net.client() && tokens < -URGENT_DEBT) return false;
+        try{
+            String want = role.generate(proc, proc.links, scan);
+            int key = proc.pos();
+            if(want == null || want.equals(proc.code) || want.equals(sentCode.get(key))) return false;
+            ClientVars.configs.addFirst(new ConfigRequest(proc, LogicBlock.compress(want, proc.relativeConnections())));
+            tokens -= 1f;
+            sentCode.put(key, want);
+            sentAt.put(key, Time.time);
+            return true;
+        }catch(Throwable e){
+            Log.err("ProcDriver.writeNow: роль не смогла сгенерировать код, оставляю скану", e);
+            return false;
+        }
+    }
+
     /** Снять роль: процессор получает `end`, турели через 2 с возвращаются к обычному автоприцелу. */
     public static void release(LogicBuild proc){
         ClientVars.configs.add(new ConfigRequest(proc, LogicBlock.compress("end\n", proc.relativeConnections())));
