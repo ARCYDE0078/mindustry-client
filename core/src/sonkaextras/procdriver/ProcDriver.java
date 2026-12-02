@@ -87,6 +87,7 @@ public final class ProcDriver{
     /** Вызывается из Main.kt (только слушатели, как у остальных sonkaextras). */
     public static void init(){
         Events.run(Trigger.update, ProcDriver::update);
+        AutoBuildShift.init();
         Events.on(WorldLoadEvent.class, e -> {
             sentCode.clear();
             sentAt.clear();
@@ -107,6 +108,21 @@ public final class ProcDriver{
 
     public static Seq<ProcRole> roles(){
         return roles;
+    }
+
+    /** Процессоры команды, которым назначена эта роль (по маркеру в коде). */
+    public static Seq<LogicBuild> withRole(Team team, String roleId){
+        var out = new Seq<LogicBuild>();
+        for(Block b : processorBlocks){
+            var list = team.data().getBuildings(b);
+            for(int i = 0; i < list.size; i++){
+                //get(i), а не items[i]: у Seq из team.data() массив Object[], прямое обращение к items[] даёт ClassCastException
+                if(!(list.get(i) instanceof LogicBuild p) || !p.isValid()) continue;
+                var r = roleOf(p.code);
+                if(r != null && r.id().equals(roleId)) out.add(p);
+            }
+        }
+        return out;
     }
 
     public static @Nullable ProcRole roleOf(String code){

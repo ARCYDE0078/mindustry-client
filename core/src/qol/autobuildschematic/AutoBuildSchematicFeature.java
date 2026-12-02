@@ -177,6 +177,9 @@ public class AutoBuildSchematicFeature implements Feature{
         Seq<BuildPlan> selectPlans = control.input.selectPlans;
         if(selectPlans.isEmpty()) return;
 
+        //у игрока есть процессор с ролью «автопостройка» (sonkaextras.procdriver): эту же Shift-постановку берёт он, и на сервере тоже
+        if(sonkaextras.procdriver.AutoBuildShift.engaged(selectPlans)) return;
+
         if(net.client()){
             //real server, not host/singleplayer - there's no RPC to remotely populate the team's shared
             //rebuild queue (see class javadoc), so redirecting helpers here would just leave them staring
@@ -214,6 +217,8 @@ public class AutoBuildSchematicFeature implements Feature{
         if(freshPlans.isEmpty() || !shiftDown() || net.client()) return;
         // Shift-цепочка мостов (обход препятствий) строится самим игроком, пока автопостройка сидит на том же Shift; перебиндишь - будет уходить помощникам
         if(control.input.bridgePathLine && sharesShift()) return;
+        //то же, что в update(): планы берёт процессорная автопостройка (она сама вынет их из очереди игрока)
+        if(sonkaextras.procdriver.AutoBuildShift.engaged(freshPlans)) return;
 
         for(BuildPlan p : freshPlans) player.unit().plans.remove(p);
 

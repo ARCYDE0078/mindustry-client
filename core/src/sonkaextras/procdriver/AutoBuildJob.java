@@ -151,11 +151,16 @@ public final class AutoBuildJob{
 
     //region план
 
+    /** Берём ли мы этот план: стройки на удаление и пустые планы остаются игроку. */
+    public static boolean takes(BuildPlan bp){
+        return bp != null && !bp.breaking && bp.block != null;
+    }
+
     /** Забрать планы (очередь игрока / схему): стройки на удаление не берём, на той же клетке побеждает последний план. */
     public int take(Iterable<BuildPlan> src){
         int n = 0;
         for(BuildPlan bp : src){
-            if(bp == null || bp.breaking || bp.block == null) continue;
+            if(!takes(bp)) continue;
             var p = new Plan(bp.x, bp.y, bp.rotation, bp.block, bp.config);
             var old = byPos.put(p.key(), p);
             if(old != null) plans.remove(old, true);

@@ -93,7 +93,7 @@ public class AutoBuildRole implements ProcRole, ProcDriver.Resettable{
     }
 
     /** Другое активное задание того же типа юнитов с меньшей позицией (оно побеждает). */
-    private static AutoBuildJob conflict(LogicBuild proc, AutoBuildJob job){
+    static AutoBuildJob conflict(LogicBuild proc, AutoBuildJob job){
         for(var e : jobs.values()){
             if(e == job || e.unitType != job.unitType || e.paused || e.finished || e.plans.isEmpty()) continue;
             if(e.procPos < job.procPos && world.build(e.procPos) instanceof LogicBuild b && b.team == proc.team) return e;
@@ -113,6 +113,9 @@ public class AutoBuildRole implements ProcRole, ProcDriver.Resettable{
             c.add("@client.sonka.autobuild.hint").width(w).wrap().left().row();
             c.label(() -> Core.bundle.format("client.sonka.procdriver.status", ProcDriver.statusText(proc)))
                 .width(w).wrap().left().padTop(6f).padBottom(6f).row();
+
+            c.check("@client.sonka.autobuild.shiftcheck", AutoBuildShift.enabled(), v -> Core.settings.put(AutoBuildShift.enabledKey, v))
+                .left().width(w).padBottom(6f).row();
 
             c.add("@client.sonka.autobuild.unittype").left().row();
             c.pane(Styles.noBarPane, t -> {

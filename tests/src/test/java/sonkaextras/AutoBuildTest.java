@@ -53,6 +53,14 @@ public class AutoBuildTest{
         world.endMapLoad();
         ClientVars.configs.clear();
         Core.settings.put("sonka-procdriver", true);
+        Core.settings.put(AutoBuildShift.enabledKey, true);
+        new AutoBuildRole().reset(); //задания живут в статике между тестами
+        player = null;
+    }
+
+    @AfterEach
+    void teardown(){
+        player = null;
     }
 
     //region статика
@@ -416,6 +424,143 @@ public class AutoBuildTest{
         }
         assertFalse(ClientVars.configs.isEmpty(), "конфиг моста поставлен в очередь на отправку");
         assertTrue(job.cfgPending >= 1);
+    }
+
+    //endregion
+
+    //region Shift-постановка
+
+    LogicBuild roleProcessor(int x, int y){
+        var b = processor(x, y);
+        b.code = ProcDriver.marker + AutoBuildRole.ID + "\nend\n";
+        return b;
+    }
+
+    /** Игрок с юнитом и очередью стройки. */
+    Player human(){
+        Player p = Player.create();
+        p.team(Team.sharded);
+        p.add();
+        Unit u = UnitTypes.alpha.create(Team.sharded);
+        u.set(20 * tilesize, 20 * tilesize);
+        u.add();
+        p.unit(u);
+        player = p;
+        return p;
+    }
+
+    @Test
+    void shiftSchematicGoesToRoleProcessor(){
+        var proc = roleProcessor(5, 5);
+        human();
+        var sel = line(Blocks.conveyor, 30, 30, 4, 1);
+        sel.add(new BuildPlan(40, 40)); //снос остаётся у игрока
+        assertTrue(AutoBuildShift.engaged(sel));
+        assertEquals(4, AutoBuildShift.claim(sel));
+        assertEquals(1, sel.size, "в руках остался только снос");
+        assertTrue(sel.first().breaking);
+        var job = AutoBuildRole.job(proc);
+        assertNotNull(job, "задание создано");
+        assertEquals(4, job.total());
+    }
+
+    @Test
+    void takenSchematicIsBuiltByProcessor(){
+        var proc = roleProcessor(5, 5);
+        human();
+        polys(2, 40 * tilesize, 40 * tilesize);
+        var sel = line(Blocks.conveyor, 30, 30, 6, 1);
+        assertEquals(6, AutoBuildShift.claim(sel));
+        player = null; //у «локального» игрока движок лезет в control.input (его в тестах нет)
+        var job = AutoBuildRole.job(proc);
+        run(job, proc, 60 * 40, () -> allBuilt(job));
+        assertTrue(allBuilt(job), "построено " + job.doneCount + "/" + job.total());
+    }
+
+    @Test
+    void noRoleProcessorMeansNothingIsTaken(){
+        processor(5, 5); //обычный процессор без маркера роли
+        human();
+        var sel = line(Blocks.conveyor, 30, 30, 3, 1);
+        assertFalse(AutoBuildShift.engaged(sel));
+        assertEquals(0, AutoBuildShift.claim(sel));
+        assertEquals(3, sel.size, "планы остались у игрока (обычная автопостройка работает как раньше)");
+    }
+
+    @Test
+    void otherRoleDoesNotCount(){
+        var b = processor(5, 5);
+        b.code = ProcDriver.marker + "ripple\nend\n";
+        human();
+        assertEquals(0, AutoBuildShift.claim(line(Blocks.conveyor, 30, 30, 3, 1)));
+    }
+
+    @Test
+    void pausedJobAndDisabledSettingAreSkipped(){
+        var proc = roleProcessor(5, 5);
+        human();
+        AutoBuildRole.jobOrCreate(proc).paused = true;
+        assertEquals(0, AutoBuildShift.claim(line(Blocks.conveyor, 30, 30, 3, 1)), "на паузе - пропускаем");
+        AutoBuildRole.job(proc).paused = false;
+        Core.settings.put(AutoBuildShift.enabledKey, false);
+        assertEquals(0, AutoBuildShift.claim(line(Blocks.conveyor, 30, 30, 3, 1)), "галочка снята");
+        Core.settings.put(AutoBuildShift.enabledKey, true);
+        assertEquals(3, AutoBuildShift.claim(line(Blocks.conveyor, 30, 30, 3, 1)));
+    }
+
+    @Test
+    void nearestProcessorWinsWhenBothIdle(){
+        var far = roleProcessor(5, 5);
+        var near = roleProcessor(60, 60);
+        human();
+        assertEquals(2, AutoBuildShift.claim(line(Blocks.conveyor, 62, 62, 2, 1)));
+        assertEquals(2, AutoBuildRole.job(near).total());
+        assertNull(AutoBuildRole.job(far), "дальнему задание не создавали");
+    }
+
+    @Test
+    void workingProcessorBeatsNearerIdleOne(){
+        var busy = roleProcessor(5, 5);
+        var idle = roleProcessor(60, 60);
+        human();
+        AutoBuildRole.jobOrCreate(busy).take(line(Blocks.conveyor, 10, 10, 3, 1));
+        assertEquals(2, AutoBuildShift.claim(line(Blocks.conveyor, 62, 62, 2, 1)));
+        assertEquals(5, AutoBuildRole.job(busy).total(), "схема не разваливается на два задания");
+        assertNull(AutoBuildRole.job(idle));
+    }
+
+    @Test
+    void lineConfirmTakesOnlyFreshPlans(){
+        var proc = roleProcessor(5, 5);
+        var p = human();
+        var old = new BuildPlan(10, 10, 0, Blocks.duo);
+        p.unit().plans.addLast(old);
+        AutoBuildShift.syncKnown();
+
+        var a = new BuildPlan(30, 30, 1, Blocks.conveyor);
+        var b = new BuildPlan(31, 30, 1, Blocks.conveyor);
+        p.unit().plans.addLast(a);
+        p.unit().plans.addLast(b);
+        assertEquals(2, AutoBuildShift.lineConfirmed(true));
+        assertEquals(1, p.unit().plans.size, "в очереди игрока осталось только старое");
+        assertSame(old, p.unit().plans.first());
+        assertEquals(2, AutoBuildRole.job(proc).total());
+    }
+
+    @Test
+    void lineConfirmWithoutShiftOnlyRemembersQueue(){
+        var proc = roleProcessor(5, 5);
+        var p = human();
+        AutoBuildShift.syncKnown();
+        p.unit().plans.addLast(new BuildPlan(30, 30, 1, Blocks.conveyor));
+        assertEquals(0, AutoBuildShift.lineConfirmed(false));
+        assertEquals(1, p.unit().plans.size, "без Shift очередь игрока не тронута");
+        assertNull(AutoBuildRole.job(proc));
+        //следующая постановка (уже со Shift) не заберёт то, что поставлено без него
+        p.unit().plans.addLast(new BuildPlan(31, 30, 1, Blocks.conveyor));
+        assertEquals(1, AutoBuildShift.lineConfirmed(true));
+        assertEquals(1, p.unit().plans.size);
+        assertEquals(30, p.unit().plans.first().x);
     }
 
     //endregion
