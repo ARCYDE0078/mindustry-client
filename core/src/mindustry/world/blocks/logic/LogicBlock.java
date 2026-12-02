@@ -865,7 +865,15 @@ public class LogicBlock extends Block{
                     t.button(Core.bundle.get(role.nameKey()), Icon.modeAttack, Styles.flatt, () -> {
                         dialog.hide();
                         sonkaextras.procdriver.ProcDriver.assign(this, role);
+                        //у роли есть своё окно (автопостройка: тип юнитов, «взять очередь») - сразу открываем
+                        if(role.hasSettings()) role.showSettings(this);
                     }).marginLeft(12f).disabled(b -> role == current);
+                    if(role.hasSettings()){
+                        t.button(Icon.settings, Styles.cleari, () -> {
+                            dialog.hide();
+                            role.showSettings(this);
+                        }).size(60f).disabled(b -> role != current);
+                    }
                     t.row();
                 }
                 t.button("@client.sonka.procdriver.release", Icon.cancel, Styles.flatt, () -> {

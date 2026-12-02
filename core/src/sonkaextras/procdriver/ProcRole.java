@@ -25,4 +25,13 @@ public interface ProcRole{
      * @return код (начинается с {@link ProcDriver#marker}) или null, если пока писать нечего
      */
     String generate(LogicBuild proc, Seq<LogicLink> links, ProcDriver.Scan scan);
+
+    /** Есть ли у роли собственное окно настроек (кнопка рядом с ролью в окне процессора). */
+    default boolean hasSettings(){
+        return false;
+    }
+
+    /** Открыть окно настроек роли для этого процессора. */
+    default void showSettings(LogicBuild proc){
+    }
 }

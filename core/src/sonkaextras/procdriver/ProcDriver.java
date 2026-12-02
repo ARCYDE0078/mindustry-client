@@ -66,7 +66,7 @@ public final class ProcDriver{
     /** Насколько срочные записи могут уйти в минус по бюджету (сервер всё равно примет запас: лимит у него окном). */
     private static final float URGENT_DEBT = 4f;
 
-    private static final Seq<ProcRole> roles = Seq.with(new RippleRole(), new ForeshadowRole());
+    private static final Seq<ProcRole> roles = Seq.with(new RippleRole(), new ForeshadowRole(), new AutoBuildRole());
     private static final Block[] processorBlocks = {Blocks.microProcessor, Blocks.logicProcessor, Blocks.hyperProcessor};
 
     /** Последний код, отправленный в процессор (ключ = позиция), и когда: защита от повторной отправки, пока не пришёл ответ сервера. */
@@ -148,6 +148,19 @@ public final class ProcDriver{
     public static String statusText(LogicBuild proc){
         String s = statuses.get(proc.pos(), Core.bundle.get("client.sonka.procdriver.st.none"));
         return note.isEmpty() ? s : s + "\n" + note;
+    }
+
+    /**
+     * Запись конфига здания по просьбе роли (автопостройка доставляет конфиги построенных блоков): те же правила,
+     * что у записей кода, но строже - код процессора важнее, поэтому в очереди оставляем место и ему.
+     * @return false, если сейчас нельзя (очередь / бюджет / лимит сервера): роль попробует на следующем проходе
+     */
+    public static boolean tryConfig(Building build, Object value){
+        if(ClientVars.configs.size() >= QUEUE_LIMIT - 1) return false;
+        if(net.client() && (tokens < 2f || ClientVars.ratelimitRemaining < ClientVars.ratelimitMax / 2)) return false;
+        ClientVars.configs.add(new ConfigRequest(build, value));
+        tokens -= 1f;
+        return true;
     }
 
     /** Токены бюджета записей: ёмкость и скорость пополнения считаются от лимита сервера (ratelimitMax за окно ratelimitSeconds). */
