@@ -182,6 +182,9 @@ public final class ModulePanelDialogs{
         d.cont.pane(list).grow().width(520f).get().setScrollingDisabled(true, false);
         d.cont.row();
 
+        //свои кнопки-команды: добавленные тут сразу появляются в списке каталога
+        d.buttons.button("@qol.module-panel.cmds.title", Icon.terminal, () -> CustomCommands.showDialog(fill[0])).size(220f, 54f);
+
         d.shown(fill[0]);
         d.show();
     }

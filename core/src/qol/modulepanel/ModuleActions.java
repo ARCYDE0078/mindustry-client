@@ -39,6 +39,14 @@ public final class ModuleActions{
         register(new ModuleAction(id, group, titleKey, icon, null, available, click));
     }
 
+    /**
+     * Убирает действие (своя команда удалена). {@link #version} растёт, чтобы панель пересобралась: кнопка на ней
+     * остаётся серой «недоступной», а не исчезает - запись в настройках панели не трогаем.
+     */
+    public static void remove(String id){
+        if(all.remove(id) != null) version++;
+    }
+
     public static @Nullable ModuleAction find(String id){
         return all.get(id);
     }

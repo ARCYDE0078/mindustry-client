@@ -376,7 +376,13 @@ fun setupCommands() {
                 msg
             )
             lastCertName = cert.readableName
+            PrivateChatBackend.recordOutgoingEncrypted(cert, msg)
         }
+    }
+
+    // Monolith: окно личных (адресных) и шифрованных сообщений
+    register("dm", Core.bundle.get("client.command.dm.description")) { _, _ ->
+        qol.privatechat.PrivateChatFeature.open()
     }
 
     register("stoppathing <name/id...>", Core.bundle.get("client.command.stoppathing.description")) { args, _ ->

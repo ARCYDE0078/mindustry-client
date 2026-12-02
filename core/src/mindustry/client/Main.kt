@@ -320,6 +320,8 @@ object Main : ApplicationListener {
                     if (senderId != Vars.player.id) transmission.addToChatfrag()
                 }
 
+                is PrivateMessageTransmission -> PrivateChatBackend.receivePrivate(transmission, senderId)
+
                 is ImageTransmission -> {
                     Log.debug("Received image transmission")
                     findMessage(transmission.message)?.run { attachments.add(Texture(transmission.image)).shrink() }
@@ -460,6 +462,14 @@ object Main : ApplicationListener {
         communicationClient.send(transmission, onFinish)
     }
 
+    /** Есть ли реальный канал связи (плагин сервера или блоки): на Android без плагина стоит заглушка, куда можно слать сколько угодно - никто не услышит. */
+    fun hasRealChannel() = communicationSystem.activeCommunicationSystem !is DummyCommunicationSystem
+
+    /** Как [send], но с колбэком на «нет канала связи» (нет блока сообщения/процессора и плагина). Отдельным именем: хвостовая лямбда [send] - это onFinish. */
+    fun sendOrFail(transmission: Transmission, onFinish: Runnable?, onError: Runnable?) {
+        communicationClient.send(transmission, onFinish, if (onError == null) null else ({ onError.run() }))
+    }
+
     private val mimicTmp = Vec2()
 
     /** Uses [Tmp.v1], do not cache returned vec or call this function on non-main thread. */
@@ -538,6 +548,7 @@ object Main : ApplicationListener {
                         "[green]${Iconc.ok} [coral][[[white]${keyStorage.aliasOrName(system.peer.expectedCert)}[accent] -> [white]${keyStorage.cert()?.readableName ?: "you"}[coral]]:[white] ",
                         transmission.content
                     ).run { prefix = "${Iconc.ok} $prefix " }
+                    PrivateChatBackend.receiveEncrypted(system.peer.expectedCert, transmission.content)
                 }
 
                 is CommandTransmission -> {

@@ -29,7 +29,8 @@ object Packets {
         RegisteredTransmission(ImageTransmission::class, ::ImageTransmission),
         RegisteredTransmission(SyncerTransmission::class, ::SyncerTransmission),
         RegisteredTransmission(SchematicTransmission::class, ::SchematicTransmission),
-        RegisteredTransmission(ProcessorConfigTransmission::class, ::ProcessorConfigTransmission) // Monolith: всегда в КОНЕЦ, индекс - это номер типа в пакете
+        RegisteredTransmission(ProcessorConfigTransmission::class, ::ProcessorConfigTransmission), // Monolith: всегда в КОНЕЦ, индекс - это номер типа в пакете
+        RegisteredTransmission(PrivateMessageTransmission::class, ::PrivateMessageTransmission) // Monolith: личные сообщения (адресные, не шифрованные)
     )
 
     private data class RegisteredTransmission<T : Transmission>(val type: KClass<T>, val constructor: (content: ByteArray, id: Long, senderID: Int) -> T)
