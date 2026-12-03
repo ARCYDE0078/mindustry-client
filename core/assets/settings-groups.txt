@@ -162,6 +162,7 @@ key:chatopacity
 key:playerchat
 key:qolc-palcolors-configure
 key:sonka-scale-*
+key:sonka-dbdeathinfo
 key:sonka-cursor-*
 key:sonka-admin-panel
 key:scheme-dialogs

@@ -143,6 +143,8 @@ public final class ChainWarn{
             t.checkPref(TurretRanges.dedupeKey, true);
             t.checkPref(AntiGrusha.key, true);
             t.checkPref(BridgeLinkFix.key, true);
+            //база данных: урон от падения юнитов и взрыв груза при гибели (DbDeathInfo, действует вживую)
+            t.checkPref(DbDeathInfo.key, true);
             //СКМ по руде = лучший доступный бур (sonkaextras.BestDrillPick) - тумблер, чтобы можно было вернуть ваниль
             t.checkPref(BestDrillPick.settingKey, true);
             //клиент как «мозг» процессоров (procdriver) и курсор-мимик

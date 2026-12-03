@@ -99,6 +99,9 @@ public class ContentInfoDialog extends BaseDialog{
             }
         }
 
+        //падение юнитов и взрыв груза при гибели (sonkaextras.DbDeathInfo, тумблер sonka-dbdeathinfo)
+        sonkaextras.DbDeathInfo.addTo(content, table);
+
         if(content.details != null){
             table.add("[gray]" + (content.unlocked() || !content.hideDetails ? UI.formatIcons(content.details) : Iconc.lock + " " + Core.bundle.get("unlock.incampaign"))).pad(6).padTop(20).width(400f).wrap().fillX();
             table.row();
