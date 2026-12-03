@@ -4,6 +4,7 @@ import arc.*;
 import arc.math.geom.*;
 import arc.struct.*;
 import arc.util.*;
+import mindustry.ai.types.*;
 import mindustry.client.*;
 import mindustry.content.*;
 import mindustry.core.GameState.*;
@@ -230,9 +231,71 @@ public class AutoBuildTest{
         assertTrue(writes <= 6, "код переписан пачками, а не на каждый блок: " + writes);
         job.update(Team.sharded);
         for(int i = 0; i < 30; i++) tick();
-        run(job, proc, 120, () -> false);
+        run(job, proc, 450, () -> false); //отвязка юнитов (300 тиков), затем заглушка
         assertTrue(job.finished, "после готовности задание закрыто");
         assertEquals(AutoBuildJob.idle(), proc.code, "процессор получил заглушку");
+        assertEquals(0, job.total(), "схема забыта: заново её строить некому");
+        assertEquals(11, job.lastDone, job.statusText());
+    }
+
+    @Test
+    void unitsAreReleasedWhenSchematicIsDone(){
+        var proc = processor(5, 5);
+        var us = polys(3, 40 * tilesize, 40 * tilesize);
+        var job = new AutoBuildJob(proc.pos(), UnitTypes.poly);
+        for(int row = 0; row < 4; row++) job.take(line(Blocks.conveyor, 30, 30 + 2 * row, 50, 1));
+        run(job, proc, 120, () -> false);
+        assertEquals(java.util.List.of(1, 2, 3), flags(us), "пока строят, у юнитов номера цепочек");
+        run(job, proc, 60 * 240, () -> job.finished);
+        assertTrue(job.finished, "построено");
+        run(job, proc, 450, () -> false);
+        assertEquals(java.util.List.of(0, 0, 0), flags(us), "после отвязки флаги сняты, код:\n" + proc.code);
+        for(var u : us) assertFalse(u.controller() instanceof LogicAI, "юнит возвращён своему ИИ: " + u.controller());
+        assertEquals(AutoBuildJob.idle(), proc.code);
+    }
+
+    @Test
+    void deletedSchematicIsNotRebuilt(){
+        var proc = processor(5, 5);
+        polys(2, 40 * tilesize, 40 * tilesize);
+        var job = new AutoBuildJob(proc.pos(), UnitTypes.poly);
+        job.take(line(Blocks.conveyor, 30, 30, 8, 1));
+        run(job, proc, 60 * 40, () -> allBuilt(job));
+        run(job, proc, 450, () -> false);
+        assertEquals(0, job.total(), "задание отвязалось от схемы");
+        assertEquals(AutoBuildJob.idle(), proc.code);
+
+        //игрок снёс половину схемы: код процессора - заглушка, у задания планов нет, строить некому
+        for(int x = 30; x < 34; x++) world.tile(x, 30).setAir();
+        run(job, proc, 600, () -> false);
+        for(int x = 30; x < 34; x++) assertSame(Blocks.air, world.tile(x, 30).block(), "снесённый блок не вернулся: " + x);
+        assertEquals(0, job.total());
+        assertEquals(AutoBuildJob.idle(), proc.code);
+    }
+
+    @Test
+    void builtPlanStaysDoneEvenIfRemovedLater(){
+        //без юнитов: проверяется только учёт. Построенное (стоит в мире) -> сделано; снесли -> сделанным и остаётся
+        var job = new AutoBuildJob(0, UnitTypes.poly);
+        job.take(line(Blocks.conveyor, 30, 30, 3, 1));
+        for(int x = 30; x < 33; x++) world.tile(x, 30).setBlock(Blocks.conveyor, Team.sharded, 1);
+        job.update(Team.sharded);
+        assertEquals(3, job.lastDone, "всё построено - задание сразу отвязалось");
+        world.tile(31, 30).setAir();
+        for(int i = 0; i < 30; i++){
+            tick();
+            job.update(Team.sharded);
+        }
+        assertSame(Blocks.air, world.tile(31, 30).block());
+        assertEquals(0, job.total(), "всё готово - схема забыта, снесённый блок не вернулся в план");
+        assertEquals(3, job.lastDone);
+    }
+
+    @Test
+    void releaseCodeParses(){
+        var st = parse(AutoBuildJob.release(UnitTypes.poly));
+        assertTrue(st.size <= 20, "отвязка короткая: " + st.size);
+        assertTrue(AutoBuildJob.release(UnitTypes.poly).startsWith(ProcDriver.marker + AutoBuildRole.ID + "\n"));
     }
 
     @Test
@@ -269,8 +332,8 @@ public class AutoBuildTest{
         run(job, proc, 60 * 120, () -> job.finished);
         assertTrue(job.finished, "задание закрылось, а негодный план отброшен: " + job.statusText());
         String dbg = " done=" + job.doneCount + " failed=" + job.failedCount + " tile31=" + world.tile(31, 30).block() + "/" + world.tile(31, 30).team() + " plans=" + job.plans.map(q -> q.x + ":" + (q.done ? "D" : "") + (q.failed ? "F" : "") + q.invalid).toString();
-        assertEquals(1, job.failedCount, dbg);
-        assertEquals(2, job.doneCount, dbg);
+        assertEquals(1, job.lastFailed, dbg);
+        assertEquals(2, job.lastDone, dbg);
     }
 
     @Test
@@ -326,20 +389,27 @@ public class AutoBuildTest{
         var proc = processor(5, 5);
         var us = polys(3, 40 * tilesize, 40 * tilesize);
         var job = new AutoBuildJob(proc.pos(), UnitTypes.poly);
-        job.take(line(Blocks.conveyor, 30, 30, 6, 1));
+        //планов много: за 120 тиков схема не достроится (иначе юниты отвяжутся и флаги пропадут)
+        for(int row = 0; row < 4; row++) job.take(line(Blocks.conveyor, 30, 30 + 2 * row, 50, 1));
         run(job, proc, 7, () -> false); //на 0-м тике мир юнитов ещё не видит, настоящая запись - на 6-м
         assertTrue(proc.code.contains("ucontrol flag i"), "первая настоящая запись несёт разметку:\n" + proc.code);
         run(job, proc, 120, () -> false);
         assertEquals(java.util.List.of(1, 2, 3), flags(us), "каждому юниту свой номер цепочки, код:\n" + proc.code);
 
         //ещё планы -> новая пачка, но состав юнитов тот же: разметки нет, флаги на месте
-        job.take(line(Blocks.conveyor, 30, 36, 6, 1));
+        job.take(line(Blocks.conveyor, 30, 40, 50, 1));
         var before = new java.util.HashMap<Integer, Double>();
         for(var u : us) before.put(u.id, u.sense(mindustry.logic.LAccess.flag));
-        run(job, proc, 60 * 30, () -> allBuilt(job));
-        assertTrue(allBuilt(job), "построено, код:\n" + proc.code);
-        assertFalse(proc.code.contains("ucontrol flag"), "состав не менялся - флаги второй раз не раздаём:\n" + proc.code);
+        run(job, proc, 120, () -> false);
+        assertFalse(job.finished, "ещё строим");
+        assertFalse(proc.code.contains("ucontrol flag i"), "состав не менялся - флаги второй раз не раздаём:\n" + proc.code);
         for(var u : us) assertEquals(before.get(u.id), u.sense(mindustry.logic.LAccess.flag), "флаг юнита не сменился");
+
+        //достроили - отвязка: флаги сняты
+        run(job, proc, 60 * 240, () -> job.finished);
+        assertTrue(job.finished, "построено, код:\n" + proc.code);
+        run(job, proc, 450, () -> false);
+        assertEquals(java.util.List.of(0, 0, 0), flags(us), "после отвязки флаги сняты");
     }
 
     @Test
@@ -366,7 +436,7 @@ public class AutoBuildTest{
         pl.add();
         pl.unit(us.first());
         var job = new AutoBuildJob(proc.pos(), UnitTypes.poly);
-        job.take(line(Blocks.conveyor, 30, 30, 20, 1));
+        for(int row = 0; row < 4; row++) job.take(line(Blocks.conveyor, 30, 30 + 2 * row, 50, 1));
         run(job, proc, 200, () -> false);
         assertEquals(java.util.List.of(0, 1, 2), flags(us), "юнит игрока без флага, остальным номера подряд без пропусков:\n" + proc.code);
         assertEquals(0d, us.first().sense(mindustry.logic.LAccess.flag));
@@ -424,6 +494,102 @@ public class AutoBuildTest{
         }
         assertFalse(ClientVars.configs.isEmpty(), "конфиг моста поставлен в очередь на отправку");
         assertTrue(job.cfgPending >= 1);
+        assertEquals(2, job.total(), "пока настройки не доставлены, схему не забываем");
+    }
+
+    @Test
+    void deletedMidJobIsNotRebuilt(){
+        var proc = processor(5, 5);
+        polys(2, 40 * tilesize, 40 * tilesize);
+        var job = new AutoBuildJob(proc.pos(), UnitTypes.poly);
+        for(int row = 0; row < 4; row++) job.take(line(Blocks.conveyor, 30, 30 + 2 * row, 50, 1));
+        run(job, proc, 60 * 60, () -> job.doneCount >= 40);
+        assertTrue(job.doneCount >= 40, "что-то уже построено: " + job.doneCount);
+        assertFalse(job.finished);
+
+        //волна 1: игрок сносит построенное, пока оно ещё сидит в коде процессора. Пока клиент не переписал код, юнит по
+        //старой пачке успевает вернуть часть блоков - это допустимо, важно, что после перезаписи ничего не возвращается
+        String codeBefore = proc.code;
+        int k = 0;
+        for(var p : job.plans) if(p.done && AutoBuildJob.built(p, Team.sharded) && (k++ & 1) == 0) world.tile(p.x, p.y).setAir(); //каждый второй
+        run(job, proc, 120, () -> !proc.code.equals(codeBefore));
+        assertNotEquals(codeBefore, proc.code, "клиент переписал код без снесённого");
+
+        //волна 2: остальное построенное, чего в новом коде уже нет (сделано и не в пачке), плюс всё, что юниты успели вернуть из волны 1.
+        //Вернуться оно не вправе ни при каком раскладе
+        var gone = new Seq<Plan2>();
+        for(var p : job.plans){
+            if(p.done && !p.inCode && AutoBuildJob.built(p, Team.sharded)){
+                world.tile(p.x, p.y).setAir();
+                gone.add(new Plan2(p.x, p.y));
+            }
+        }
+        assertTrue(gone.size >= 10, "во второй волне есть что сносить: " + gone.size);
+        run(job, proc, 60 * 300, () -> job.finished && job.total() == 0);
+        assertTrue(job.finished, "остальное достроено, код:\n" + proc.code);
+        for(var g : gone) assertSame(Blocks.air, world.tile(g.x, g.y).block(), "снесённое строится заново: " + g.x + "," + g.y);
+    }
+
+    record Plan2(int x, int y){}
+
+    @Test
+    void newSchematicDuringReleaseReinitializesFlags(){
+        var proc = processor(5, 5);
+        var us = polys(2, 40 * tilesize, 40 * tilesize);
+        var job = new AutoBuildJob(proc.pos(), UnitTypes.poly);
+        job.take(line(Blocks.conveyor, 30, 30, 8, 1));
+        run(job, proc, 60 * 40, () -> job.finished);
+        assertTrue(job.finished);
+        run(job, proc, 40, () -> false); //отвязка идёт: код release уже записан
+        assertEquals(AutoBuildJob.release(UnitTypes.poly), proc.code);
+
+        //игрок поставил новую схему, пока процессор ещё отвязывал юниты
+        for(int row = 0; row < 4; row++) job.take(line(Blocks.conveyor, 30, 40 + 2 * row, 50, 1));
+        assertFalse(job.finished == true && job.total() == 0);
+        run(job, proc, 400, () -> false);
+        assertEquals(java.util.List.of(1, 2), flags(us), "новая схема - юниты снова размечены, код:\n" + proc.code);
+    }
+
+    @Test
+    void statusShowsDetachedAfterFinish(){
+        var proc = processor(5, 5);
+        polys(2, 40 * tilesize, 40 * tilesize);
+        var job = new AutoBuildJob(proc.pos(), UnitTypes.poly);
+        assertEquals(Core.bundle.get("client.sonka.autobuild.st.empty"), job.statusText());
+        job.take(line(Blocks.conveyor, 30, 30, 8, 1));
+        run(job, proc, 60 * 40, () -> job.finished);
+        assertEquals(8, job.lastDone);
+        assertEquals(0, job.lastFailed);
+        assertEquals(Core.bundle.format("client.sonka.autobuild.st.detached", 8, 0), job.statusText());
+    }
+
+    @Test
+    void noConfigIsSentToRemovedBlock(){
+        var proc = processor(5, 5);
+        polys(1, 40 * tilesize, 40 * tilesize);
+        var job = new AutoBuildJob(proc.pos(), UnitTypes.poly);
+        var q = new Seq<BuildPlan>();
+        q.add(new BuildPlan(30, 30, 0, Blocks.itemBridge, new Point2(3, 0)));
+        q.add(new BuildPlan(33, 30, 0, Blocks.itemBridge, null));
+        job.take(q);
+        run(job, proc, 60 * 40, () -> allBuilt(job));
+        for(int i = 0; i < 120 && ClientVars.configs.isEmpty(); i++){
+            tick();
+            if(i % 6 == 0) job.update(Team.sharded);
+        }
+        assertFalse(ClientVars.configs.isEmpty(), "конфиг моста ушёл в очередь (сервера в тесте нет, применить некому)");
+        assertEquals(2, job.total());
+
+        //игрок сносит мосты, не дожидаясь настройки; процессор в этот момент не тикает - гонки со старым кодом нет
+        world.tile(30, 30).setAir();
+        world.tile(33, 30).setAir();
+        ClientVars.configs.clear();
+        for(int i = 0; i < 200; i++){
+            Time.update();
+            if(i % 6 == 0) job.update(Team.sharded);
+        }
+        assertTrue(ClientVars.configs.isEmpty(), "снесённому блоку конфиг не шлём");
+        assertEquals(0, job.total(), "настраивать нечего - схема отвязана");
     }
 
     //endregion

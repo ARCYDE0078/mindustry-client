@@ -45,6 +45,11 @@ import static mindustry.Vars.*;
  * <p>
  * Конфиги блоков, которые `ucontrol build` передать не умеет (всё, кроме предметов/блоков/юнитов: мосты, узлы,
  * сообщения, процессоры), клиент доставляет сам отдельным `ConfigRequest` после постройки и сверяет с миром.
+ * <p>
+ * Отвязка: построенный план считается сделанным НАВСЕГДА - если игрок потом снёс или переделал блок, задание его не
+ * пересобирает (это не «авто-перестройка»). Когда все планы готовы и конфиги доставлены, задание забывает схему
+ * ({@link #detach}), а юнитам один раз снимаются наши флаги и управление ({@link #release}); процессор остаётся с
+ * заглушкой и ждёт следующей схемы.
  */
 public final class AutoBuildJob{
     /** Потолок инструкций в коде (в движке 1000 - остаток на заголовок и запас). */
@@ -55,6 +60,8 @@ public final class AutoBuildJob{
     public static final int MAX_UNITS = 16;
     /** Не переписывать код чаще: одна запись на пачку, а не на каждый построенный блок. */
     private static final float MIN_REWRITE_GAP = 90f;
+    /** Зазор для срочной перезаписи (игрок снёс уже построенное, а оно ещё в коде): чем дольше ждём, тем вероятнее, что юнит успеет вернуть блок. */
+    private static final float URGENT_REWRITE_GAP = 12f;
     /** Состав юнитов должен продержаться столько тиков, прежде чем из-за него переписываем код (юниты гибнут пачками). */
     private static final float UNITS_SETTLE = 60f;
     /** Как часто сверяем план с миром (тиков): тайлы дешёвые, но на тысячах планов это не нужно делать каждый скан. */
@@ -66,6 +73,8 @@ public final class AutoBuildJob{
     /** Сколько раз план может оказаться непоставимым (занято, чужая зона ядра), прежде чем его бросят. */
     private static final int MAX_INVALID = 8;
     private static final int MAX_CFG_TRIES = 4;
+    /** Сколько тиков держим в процессоре код отвязки юнитов: запись доходит до сервера, и он успевает обойти юнитов не раз. */
+    private static final float RELEASE_TICKS = 300f;
 
     /** Один план: блок, позиция, поворот, конфиг (как в BuildPlan) + состояние выполнения. */
     public static final class Plan{
@@ -135,12 +144,17 @@ public final class AutoBuildJob{
     String code;
     private float lastRewrite = -1e9f, lastRefresh = -1e9f, unitsDiffSince = -1f;
     private boolean forceRewrite;
+    private boolean urgentRewrite;
+    /** До этого тика (Time.time) в процессоре код отвязки юнитов (см. {@link #release}); дальше - заглушка. */
+    private float releaseUntil = -1e9f;
     private final IntSeq codeUnits = new IntSeq();
     /** Состав юнитов на момент последней разметки флагов: пока он тот же, разметку в код не кладём. */
     private final IntSeq initUnits = new IntSeq();
 
     //сводка для окна и роли
     public int doneCount, failedCount, cfgPending, cfgFailed, poolCount, inCodeCount, unitCount;
+    /** Итоги последней отвязанной схемы (построено / брошено); -1 = отвязки ещё не было с последней {@link #take}. */
+    public int lastDone = -1, lastFailed;
     public @Nullable Item starvedItem;
     public boolean tooSlow;
 
@@ -170,6 +184,8 @@ public final class AutoBuildJob{
         if(n > 0){
             finished = false;
             code = null;
+            releaseUntil = -1e9f;
+            lastDone = -1;
         }
         return n;
     }
@@ -181,6 +197,8 @@ public final class AutoBuildJob{
         initUnits.clear();
         code = null;
         finished = false;
+        releaseUntil = -1e9f;
+        lastDone = -1;
         doneCount = failedCount = cfgPending = cfgFailed = poolCount = inCodeCount = 0;
         starvedItem = null;
     }
@@ -192,6 +210,7 @@ public final class AutoBuildJob{
         initUnits.clear();
         code = null;
         finished = false;
+        releaseUntil = -1e9f;
     }
 
     public int total(){
@@ -248,11 +267,11 @@ public final class AutoBuildJob{
         for(int i = 0; i < plans.size; i++){
             var p = plans.get(i);
             if(!p.done && built(p, team)) p.done = true;
-            //построенное и потом разрушенное снова становится планом (код его и так пересобирает)
-            else if(p.done && !built(p, team)){
-                p.done = false;
-                p.cfgOk = p.config == null;
-                p.cfgTries = 0;
+            //построенное остаётся сделанным, даже если игрок потом его снёс: заново не строим. Но если план ещё сидит в
+            //коде процессора, юнит пересобрал бы блок по `getBlock` - просим переписать пачку без него
+            else if(p.done && p.inCode && !built(p, team)){
+                forceRewrite = true;
+                urgentRewrite = true;
             }
             if(p.done) done++;
             else if(p.failed) failed++;
@@ -280,9 +299,12 @@ public final class AutoBuildJob{
         for(int i = 0; i < plans.size; i++){
             var p = plans.get(i);
             if(!p.done || p.cfgOk) continue;
-            Tile t = world.tile(p.x, p.y);
-            var b = t == null ? null : t.build;
-            if(b == null) continue;
+            //блок снесён или заменён другим (игрок переделал): настраивать нечего, чужому блоку конфиг не шлём
+            if(!built(p, team)){
+                p.cfgOk = true;
+                continue;
+            }
+            var b = world.tile(p.x, p.y).build;
             if(sameConfig(b.config(), p.config)){
                 p.cfgOk = true;
                 continue;
@@ -337,12 +359,34 @@ public final class AutoBuildJob{
             configPass(team);
         }
 
+        //срочная проверка на каждом проходе (не раз в REFRESH_TICKS): игрок снёс построенное, а оно ещё сидит в коде
+        //процессора - до перезаписи юнит успел бы вернуть блок на место
+        if(!urgentRewrite){
+            for(int i = 0; i < plans.size; i++){
+                var p = plans.get(i);
+                if(p.done && p.inCode && !built(p, team)){
+                    forceRewrite = true;
+                    urgentRewrite = true;
+                    break;
+                }
+            }
+        }
+
         boolean allSettled = plans.isEmpty() || doneCount + failedCount >= plans.size;
-        if(plans.isEmpty() || allSettled){
+        if(allSettled){
             finished = true;
             slots.clear();
-            code = idle();
             starvedItem = null;
+            //отвязка от схемы: настройки блоков доставлены (или доставлять уже нечего) - забываем планы
+            if(!plans.isEmpty() && cfgPending == 0) detach();
+            //юниты ещё несут наши флаги: один раз снимаем их и управление, потом заглушка
+            if(!initUnits.isEmpty()){
+                initUnits.clear();
+                releaseUntil = now + RELEASE_TICKS;
+                code = release(unitType);
+            }
+            if(releaseUntil > now && code != null) return code;
+            code = idle();
             return code;
         }
         finished = false;
@@ -360,6 +404,18 @@ public final class AutoBuildJob{
             rewrite(units, team, now);
         }
         return code;
+    }
+
+    /**
+     * Забыть схему: юниты больше с ней не связаны, и если игрок её снесёт, заново её никто не построит. Итоги остаются
+     * только для окна роли.
+     */
+    private void detach(){
+        lastDone = doneCount;
+        lastFailed = failedCount;
+        plans.clear();
+        byPos.clear();
+        doneCount = failedCount = poolCount = inCodeCount = 0;
     }
 
     /** Заглушка: процессор ничего не делает (юниты через 10 с вернутся к своему обычному ИИ). */
@@ -412,7 +468,7 @@ public final class AutoBuildJob{
 
     private boolean shouldRewrite(Seq<Unit> units, float now){
         if(code == null) return true;
-        if(now - lastRewrite < MIN_REWRITE_GAP) return false;
+        if(now - lastRewrite < (urgentRewrite ? URGENT_REWRITE_GAP : MIN_REWRITE_GAP)) return false;
         if(forceRewrite || code.equals(idle())) return true;
 
         if(!sameUnits(units)){
@@ -451,6 +507,7 @@ public final class AutoBuildJob{
      */
     private void rewrite(Seq<Unit> units, Team team, float now){
         forceRewrite = false;
+        urgentRewrite = false;
         unitsDiffSince = -1f;
         var old = new IntMap<Slot>();
         for(var s : slots) old.put(s.index, s);
@@ -649,6 +706,32 @@ public final class AutoBuildJob{
         return sb.toString();
     }
 
+    /**
+     * Код отвязки юнитов: обходит юнитов типа кругом и тем, кому мы выдали флаг (номер цепочки), обнуляет флаг и
+     * возвращает юнита его обычному ИИ (`ucontrol unbind`). Без флага юнит не наш - его не трогаем.
+     * Круг заканчивается, когда ubind вернул первого снова (или после {@link #INIT_MAX_STEPS} шагов).
+     */
+    public static String release(UnitType type){
+        var sb = new StringBuilder(ProcDriver.marker).append(AutoBuildRole.ID).append('\n');
+        sb.append("ubind @").append(type.name).append('\n');
+        sb.append("jump fin equal @unit null\n");
+        sb.append("set first @unit\n");
+        sb.append("set j 0\n");
+        sb.append("rel:\n");
+        sb.append("sensor f @unit @flag\n");
+        sb.append("jump nxt equal f 0\n");
+        sb.append("ucontrol flag 0 0 0 0 0\n");
+        sb.append("ucontrol unbind 0 0 0 0 0\n");
+        sb.append("nxt:\n");
+        sb.append("op add j j 1\n");
+        sb.append("ubind @").append(type.name).append('\n');
+        sb.append("jump fin equal @unit first\n");
+        sb.append("jump fin greaterThan j ").append(INIT_MAX_STEPS).append('\n');
+        sb.append("jump rel always 0 0\n");
+        sb.append("fin:\nend\n");
+        return sb.toString();
+    }
+
     /** Конфиг, который умеет принять `ucontrol build` (контент); остальное доставит клиент. */
     static String conf(@Nullable Object c){
         if(c instanceof Item i) return "@" + i.name;
@@ -694,7 +777,10 @@ public final class AutoBuildJob{
     /** Сводка для окна роли (уже локализована). */
     public String statusText(){
         int total = plans.size;
-        if(total == 0) return Core.bundle.get("client.sonka.autobuild.st.empty");
+        if(total == 0){
+            if(lastDone < 0) return Core.bundle.get("client.sonka.autobuild.st.empty");
+            return Core.bundle.format("client.sonka.autobuild.st.detached", lastDone, lastFailed);
+        }
         if(paused) return Core.bundle.format("client.sonka.autobuild.st.paused", doneCount, total);
         var sb = new StringBuilder();
         if(finished){
