@@ -267,6 +267,7 @@ sec:modsec-campaignutils
 sec:modsec-extraeditor
 sec:modsec-mu
 key:editor-allowed-only
+key:sonka-cliffeditor
 key:showcutscenes
 key:savecreate
 key:saveinterval

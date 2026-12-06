@@ -178,6 +178,8 @@ public final class ChainWarn{
             t.checkPref(sonkaextras.fd.ConveyorStairs.key, false);
             //значок выбранного предмета на сортировщике (sonkaextras.fd.SorterIcon); кэш рисования сортировщиков пересобираем при смене, по умолчанию выключено
             t.checkPref(sonkaextras.fd.SorterIcon.key, false, v -> sonkaextras.fd.SorterIcon.recacheAll());
+            //обрыв в палитре редактора карт и ручной выбор его сторон (sonkaextras.fd.CliffEditor); по умолчанию выключено
+            t.checkPref(sonkaextras.fd.CliffEditor.key, false, v -> sonkaextras.fd.CliffEditor.apply());
             //неподвижная линия пути волны и живой HP волны (sonkaextras.fd.WavePath / WaveHealth)
             t.checkPref(sonkaextras.fd.WavePath.key, true);
             t.checkPref(sonkaextras.fd.WaveHealth.key, true);

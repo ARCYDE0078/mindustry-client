@@ -154,6 +154,8 @@ object Main : ApplicationListener {
         sonkaextras.fd.ThreatRadar.init()
         // sonka: улучшение блоков в выделенной области (sonkaextras.fd.AreaUpgrade)
         sonkaextras.fd.AreaUpgrade.init()
+        // sonka: обрыв в палитре редактора карт + ручные стороны (sonkaextras.fd.CliffEditor), по умолчанию выключено
+        sonkaextras.fd.CliffEditor.init()
         // sonka: авторасстановка буров на жилу (sonkaextras.fd.AutoDrillPlacer)
         sonkaextras.fd.AutoDrillPlacer.init()
         // sonka: прилипание цели добычи к ближайшей руде (sonkaextras.fd.OreAdsorb)

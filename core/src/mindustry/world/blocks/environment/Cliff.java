@@ -2,9 +2,11 @@ package mindustry.world.blocks.environment;
 
 import arc.graphics.g2d.*;
 import arc.math.*;
+import arc.scene.ui.layout.*;
 import arc.util.*;
 import mindustry.annotations.Annotations.*;
 import mindustry.entities.units.*;
+import mindustry.gen.*;
 import mindustry.graphics.*;
 import mindustry.world.*;
 
@@ -63,6 +65,24 @@ public class Cliff extends Block{
         Draw.color(Tmp.c1.set(tile.floor().mapColor).mul(1.6f));
         Draw.rect(cliffs[tile.data & 0xff], tile.worldx(), tile.worldy());
         Draw.color();
+    }
+
+    // sonka: ручная правка сторон обрыва в редакторе (sonkaextras.fd.CliffEditor). Флаги inEditor/editorConfigurable/saveConfig
+    // поднимает сам CliffEditor только при включённом тумблере, так что без него эти три метода до редактора не доходят.
+    @Override
+    public void buildEditorConfig(Table table){
+        sonkaextras.fd.CliffEditor.buildConfig(table);
+    }
+
+    @Override
+    public void placeEnded(Tile tile, @Nullable Unit builder, int rotation, @Nullable Object config){
+        //ConstructBlock зовёт это и в игре - там данные уже выставил Build.beginPlace, не трогаем (CliffEditor.place проверяет state.isEditor)
+        sonkaextras.fd.CliffEditor.place(tile, config);
+    }
+
+    @Override
+    public void editorPicked(Tile tile){
+        sonkaextras.fd.CliffEditor.pick(tile);
     }
 
     @Override
