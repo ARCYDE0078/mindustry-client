@@ -1319,6 +1319,11 @@ public class HudFragment{
                 builder.append("\n");
             }
 
+            //sonka: живое здоровье и щит волны, которая уже на поле (порт WaveHealth из fk4b)
+            if(sonkaextras.fd.WaveHealth.active()){
+                builder.append(sonkaextras.fd.WaveHealth.line()).append("\n");
+            }
+
             if(state.rules.waveTimer){
                 builder.append((logic.isWaitingWave() ? Core.bundle.get("wave.waveInProgress") : (waitingf.get((int)(state.wavetime/60)))));
             }else if(state.enemies == 0){

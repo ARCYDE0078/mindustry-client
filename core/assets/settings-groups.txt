@@ -146,6 +146,8 @@ key:sonka-range-dedupe
 key:sonka-procref
 key:sonka-procstatus
 key:sonka-logiceditor
+key:sonka-wavepath
+key:sonka-wavehp
 key:eui-TrackPlayerCursor
 key:eui-playerCursorStyle
 key:eui-ShowOwnCursor

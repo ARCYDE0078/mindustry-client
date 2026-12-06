@@ -170,6 +170,9 @@ public final class ChainWarn{
             t.checkPref(sonkaextras.fd.HideEffects.key, false);
             //прилипание цели добычи к ближайшей руде того же предмета (sonkaextras.fd.OreAdsorb), по умолчанию выключено
             t.checkPref(sonkaextras.fd.OreAdsorb.key, false);
+            //неподвижная линия пути волны и живой HP волны (sonkaextras.fd.WavePath / WaveHealth)
+            t.checkPref(sonkaextras.fd.WavePath.key, true);
+            t.checkPref(sonkaextras.fd.WaveHealth.key, true);
             //клиент как «мозг» процессоров (procdriver) и курсор-мимик
             t.checkPref(sonkaextras.procdriver.ProcDriver.enabledKey, true);
             t.checkPref(CursorMimic.enabledKey, false);
