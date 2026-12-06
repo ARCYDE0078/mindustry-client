@@ -294,12 +294,16 @@ object Main : ApplicationListener {
                 is BuildQueueTransmission -> {
                     if (senderId == communicationSystem.id) return@addListener
                     val path = Navigation.currentlyFollowing as? BuildPath ?: return@addListener
+                    // sonka (заплатка из GL): только планы игроков своей команды и никогда разборка - раньше любой
+                    // игрок сервера мог подсунуть планы и заставить включившего network assist сносить собственную базу
+                    if (!sonkaextras.fd.NetworkTrust.trustedSender(Groups.player.getByID(senderId), Vars.player)) return@addListener
                     if (path.queues.contains(path.networkAssist)) {
                         val positions = IntSet()
                         for (plan in path.networkAssist) positions.add(Point2.pack(plan.x, plan.y))
 
                         for (plan in transmission.plans.sortedByDescending { it.dst(Vars.player) }) {
                             if (path.networkAssist.size > 1000) return@addListener  // too many plans, not accepting new ones
+                            if (!sonkaextras.fd.NetworkTrust.acceptablePlan(plan)) continue
                             if (positions.contains(Point2.pack(plan.x, plan.y))) continue
                             path.networkAssist.add(plan)
                         }

@@ -4,7 +4,10 @@ import arc.*
 import arc.util.*
 import arc.util.io.*
 import mindustry.*
+import mindustry.client.*
+import mindustry.gen.*
 import mindustry.ui.fragments.ChatFragment.*
+import sonkaextras.fd.NetworkTrust
 import java.io.*
 import java.security.*
 
@@ -61,8 +64,19 @@ object NetworkChatButtons {
     private fun run(actionOrCommand: String) {
         Log.debug("Running server button: $actionOrCommand")
         val action = actions[actionOrCommand.substringBefore(' ')]
-        if (action != null) action(actionOrCommand.substringAfter(' '))
-        else if (actionOrCommand.getOrNull(0) == '/') handleClientCommand(actionOrCommand, false)
+        if (action != null) {
+            // sonka (заплатка из GL): буфер обмена - не больше 2000 символов, пустое не копируем
+            val text = NetworkTrust.clipboardText(actionOrCommand.substringAfter(' ', ""))
+            if (text.isNotEmpty()) action(text)
+        } else {
+            // sonka (заплатка из GL): кнопка сервера вправе отправить только СЕРВЕРНУЮ команду, обычным сообщением; в
+            // клиентский обработчик она больше не попадает - при префиксе клиентских команд "/" сервер иначе выполнил бы
+            // на этом компьютере !js и прочее (раньше строка шла через handleClientCommand и там сначала пробовались они)
+            val prefix = Vars.netServer.clientCommands.getPrefix()
+            if (!NetworkTrust.isServerCommand(actionOrCommand, prefix)) return
+            if (actionOrCommand.startsWith(prefix + "sync")) ClientVars.syncing = true // как делал handleClientCommand
+            Call.sendChatMessage(Main.sign(actionOrCommand))
+        }
     }
 
     /** First 8 bytes of the SHA-256 digest of [message], as a long. */
