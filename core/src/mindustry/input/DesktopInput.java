@@ -918,6 +918,7 @@ public class DesktopInput extends InputHandler{
 
         if(input.keyTap(Binding.resetCamera) && scene.getKeyboardFocus() == null && (cursor == null || cursor.build == null || !(cursor.build.block.rotate && cursor.build.block.quickRotate && cursor.build.interactable(player.team()))) && !input.alt()){
             panning = false;
+            spectating = null; // sonka (из GL): сброс камеры снимает и слежение за юнитом из списка игроков/мода (spectate()), иначе R его не отпускал
             Spectate.INSTANCE.setPos(null); // FINISHME: Vanilla has a spectate feature now
             if(ui.listfrag.shown()) ui.listfrag.rebuild();
         }
