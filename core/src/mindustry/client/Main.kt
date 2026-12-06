@@ -146,6 +146,11 @@ object Main : ApplicationListener {
         sonkaextras.procdriver.ProcDriver.init()
         sonkaextras.CursorMimic.init()
 
+        // sonka: подсветка процессоров под курсором и статус процессоров на карте - порт из клиента fk4b
+        // (sonkaextras.fd.ProcessorUse / ProcessorStatus, только чтение и рисование)
+        sonkaextras.fd.ProcessorUse.init()
+        sonkaextras.fd.ProcessorStatus.init()
+
         // sonka: «что нового» после обновления - заметки релизов custom-b(M..N] с GitHub
         // (sonkaextras.WhatsNew, правила показа в его javadoc); тоже только вешает слушатель
         sonkaextras.WhatsNew.init()

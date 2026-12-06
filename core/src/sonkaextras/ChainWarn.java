@@ -149,6 +149,9 @@ public final class ChainWarn{
             t.checkPref(LineCrossings.key, true);
             //СКМ по руде = лучший доступный бур (sonkaextras.BestDrillPick) - тумблер, чтобы можно было вернуть ваниль
             t.checkPref(BestDrillPick.settingKey, true);
+            //подсветка процессоров под курсором и статус процессоров на карте (sonkaextras.fd, порт из клиента fk4b)
+            t.checkPref(sonkaextras.fd.ProcessorUse.key, true);
+            t.checkPref(sonkaextras.fd.ProcessorStatus.key, true);
             //клиент как «мозг» процессоров (procdriver) и курсор-мимик
             t.checkPref(sonkaextras.procdriver.ProcDriver.enabledKey, true);
             t.checkPref(CursorMimic.enabledKey, false);

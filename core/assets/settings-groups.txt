@@ -139,6 +139,8 @@ key:sonka-zone-fill
 key:sonka-zone-dps-fill
 key:sonka-zone-dps-maxdark
 key:sonka-range-dedupe
+key:sonka-procref
+key:sonka-procstatus
 key:eui-TrackPlayerCursor
 key:eui-playerCursorStyle
 key:eui-ShowOwnCursor
