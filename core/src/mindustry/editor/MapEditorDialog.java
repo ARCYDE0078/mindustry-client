@@ -932,6 +932,9 @@ public class MapEditorDialog extends Dialog implements Disposable{
     }
 
     private void rebuildBlockSelection(String searchText){
+        //sonka: палитра создаётся лениво в build() при первом показе диалога; до этого перестраивать нечего (build() и так
+        //подхватит актуальные Block.inEditor). Без проверки CliffEditor.apply() на ClientLoadEvent валил запуск NPE.
+        if(blockSelection == null) return;
         blockSelection.clear();
 
         blocksOut.clear();

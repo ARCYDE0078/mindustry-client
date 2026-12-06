@@ -148,6 +148,8 @@ public final class CliffEditor{
             }
             table.row();
         }
-        table.add("@client.cliffeditor.hint").color(arc.graphics.Color.lightGray).wrap().growX().colspan(3).padTop(4f).row();
+        //sonka: без фиксированной ширины перенос не помогает - панель берёт ширину однострочного текста и раздувает весь редактор
+        //(в ваниле так же: labelWrap(...).width(200f) у имени блока). 200 = ширина колонки палитры.
+        table.add("@client.cliffeditor.hint").color(arc.graphics.Color.lightGray).wrap().width(200f).colspan(3).padTop(4f).row();
     }
 }
