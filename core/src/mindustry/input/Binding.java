@@ -201,7 +201,9 @@ public class Binding{
     forceBuildSchematicModifier = KeyBind.add("force_build_schematic_modifier", KeyCode.controlLeft),
     //sonka: улучшение блоков в выделенной области (sonkaextras.fd.AreaUpgrade); клавиша не назначена - вход ещё
     //и кнопкой в «Функциях клиента» (на Android клавиатуры нет)
-    areaUpgrade = KeyBind.add("area_upgrade", KeyCode.unset, "client")
+    areaUpgrade = KeyBind.add("area_upgrade", KeyCode.unset, "client"),
+    //sonka: авторасстановка буров на жилу (sonkaextras.fd.AutoDrillPlacer), как у fk4b - F10
+    autoDrill = KeyBind.add("auto_drill", KeyCode.f10, "client")
     ;
 
     /**

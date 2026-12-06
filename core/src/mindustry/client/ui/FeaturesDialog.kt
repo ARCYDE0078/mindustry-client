@@ -148,6 +148,8 @@ object FeaturesDialog : BaseDialog("@client.features") {
                 // выделение области идёт на игровом экране: окно закрываем, иначе оно перекроет рамку
                 btns.button("@client.sonka.upgrade.open", Icon.upOpen) { hide(); sonkaextras.fd.AreaUpgrade.toggle() }
                     .disabled { !Vars.state.isGame() }
+                btns.button("@client.sonka.drill.open", Icon.production) { hide(); sonkaextras.fd.AutoDrillPlacer.toggle() }
+                    .disabled { !Vars.state.isGame() }
             }
 
             val he = HeliumMod.heModsDialog
