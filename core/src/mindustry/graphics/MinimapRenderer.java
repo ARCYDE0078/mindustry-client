@@ -293,6 +293,8 @@ public class MinimapRenderer{
             marker.draw(1);
         }
         Draw.reset();
+        //цвета своих энергосетей (+ «энергия в секунду» на большой карте), по умолчанию выключено (sonkaextras.fd.PowerGrids)
+        sonkaextras.fd.PowerGrids.draw(scaleFactor, fullView);
 
         Draw.trans(Tmp.m2);
     }

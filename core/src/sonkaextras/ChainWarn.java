@@ -176,6 +176,9 @@ public final class ChainWarn{
             //прогноз следующей волны (sonkaextras.fd.WaveForecast): тумблер ещё и в ряду режимов HUD; предупреждение пишет в чат - по умолчанию выключено
             t.checkPref(sonkaextras.fd.WaveForecast.key, false);
             t.checkPref(sonkaextras.fd.WaveForecast.warnKey, false);
+            //трассировка лент под курсором и цвета энергосетей на миникарте (sonkaextras.fd.TransportScan / PowerGrids), по умолчанию выключено
+            t.checkPref(sonkaextras.fd.TransportScan.key, false);
+            t.checkPref(sonkaextras.fd.PowerGrids.key, false);
             //клиент как «мозг» процессоров (procdriver) и курсор-мимик
             t.checkPref(sonkaextras.procdriver.ProcDriver.enabledKey, true);
             t.checkPref(CursorMimic.enabledKey, false);

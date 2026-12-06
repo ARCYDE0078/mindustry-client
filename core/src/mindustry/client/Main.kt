@@ -163,6 +163,9 @@ object Main : ApplicationListener {
         sonkaextras.fd.WaveHealth.init()
         // sonka: прогноз следующей волны - выдержит ли оборона (sonkaextras.fd.WaveForecast), по умолчанию выключен
         sonkaextras.fd.WaveForecast.init()
+        // sonka: трассировка лент/труб под курсором (sonkaextras.fd.TransportScan), по умолчанию выключена;
+        // раскраска энергосетей на миникарте рисуется из MinimapRenderer (sonkaextras.fd.PowerGrids)
+        sonkaextras.fd.TransportScan.init()
 
         // sonka: «что нового» после обновления - заметки релизов custom-b(M..N] с GitHub
         // (sonkaextras.WhatsNew, правила показа в его javadoc); тоже только вешает слушатель

@@ -150,6 +150,8 @@ key:sonka-wavepath
 key:sonka-wavehp
 key:sonka-waveforecast
 key:sonka-waveforecast-warn
+key:sonka-transportscan
+key:sonka-powergrid
 key:eui-TrackPlayerCursor
 key:eui-playerCursorStyle
 key:eui-ShowOwnCursor
