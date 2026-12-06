@@ -699,6 +699,7 @@ public class BulletType extends Content implements Cloneable{
     }
 
     public void drawTrail(Bullet b){
+        if(sonkaextras.fd.HideEffects.active) return; //sonka: след снаряда размазывается по юнитам под ним
         if(trailLength > 0 && b.trail != null){
             //draw below bullets
             float z = Draw.z();
@@ -720,6 +721,7 @@ public class BulletType extends Content implements Cloneable{
     }
 
     public void drawLight(Bullet b){
+        if(sonkaextras.fd.HideEffects.active) return; //sonka: свечение снаряда засвечивает всё вокруг
         if(lightOpacity <= 0f || lightRadius <= 0f) return;
         Drawf.light(b, lightRadius, lightColor, lightOpacity);
     }

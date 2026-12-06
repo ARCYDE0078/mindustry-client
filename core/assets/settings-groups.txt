@@ -229,6 +229,7 @@ hdr:qolc-track-header
 [fn-gfx]
 sec:graphics
 tab:graphics
+key:sonka-hideeffects
 key:he-enableblur
 key:he-blurlevel
 key:he-blurscl

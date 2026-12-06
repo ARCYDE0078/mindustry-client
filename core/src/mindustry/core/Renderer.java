@@ -173,7 +173,8 @@ public class Renderer implements ApplicationListener{
         animateShields = settings.getBool("animatedshields");
         animateWater = settings.getBool("animatedwater");
         drawStatus = settings.getBool("blockstatus");
-        enableEffects = settings.getBool("effects");
+        sonkaextras.fd.HideEffects.refresh(); //sonka: тумблер «скрыть эффекты выстрелов» гасит и эффекты, и блум, и следы пуль
+        enableEffects = sonkaextras.fd.HideEffects.effectsEnabled(settings.getBool("effects"));
         drawDisplays = !settings.getBool("hidedisplays");
         maxZoomInGame = settings.getFloat("maxzoomingamemultiplier", 1) * maxZoom;
         minZoomInGame = minZoom / settings.getFloat("minzoomingamemultiplier", 1);
@@ -393,7 +394,7 @@ public class Renderer implements ApplicationListener{
             Draw.draw(Layer.darkness, blocks::drawDarkness);
         }
 
-        if(bloom != null){
+        if(bloom != null && !sonkaextras.fd.HideEffects.active){
             bloom.resize(graphics.getWidth(), graphics.getHeight());
             bloom.setBloomIntensity(settings.getInt("bloomintensity", 6) / 4f + 1f);
             bloom.blurPasses = settings.getInt("bloomblur", 1);

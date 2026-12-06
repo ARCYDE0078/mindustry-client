@@ -162,6 +162,8 @@ public final class ChainWarn{
             //фильтры выделения в режиме команд (sonkaextras.fd.RtsGroups): здоровье/атака/помощь/воздух/земля/море, фабрики
             t.checkPref(sonkaextras.fd.RtsGroups.key, true);
             t.sliderPref(sonkaextras.fd.RtsGroups.woundKey, sonkaextras.fd.RtsGroups.DEF_WOUND, 10, 90, 5, v -> v + "%");
+            //«скрыть эффекты выстрелов» (sonkaextras.fd.HideEffects): тумблер ещё и в ряду режимов HUD
+            t.checkPref(sonkaextras.fd.HideEffects.key, false);
             //прилипание цели добычи к ближайшей руде того же предмета (sonkaextras.fd.OreAdsorb), по умолчанию выключено
             t.checkPref(sonkaextras.fd.OreAdsorb.key, false);
             //клиент как «мозг» процессоров (procdriver) и курсор-мимик
