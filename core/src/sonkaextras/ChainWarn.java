@@ -174,6 +174,8 @@ public final class ChainWarn{
             t.checkPref(sonkaextras.fd.OreAdsorb.key, false);
             //свой юнит полупрозрачный и для других клиентов Foo тоже (sonkaextras.fd.SmartTransparency), по умолчанию выключено
             t.checkPref(sonkaextras.fd.SmartTransparency.key, false);
+            //лента при протяжке идёт «лесенкой» по диагонали, а не углом (sonkaextras.fd.ConveyorStairs), по умолчанию выключено
+            t.checkPref(sonkaextras.fd.ConveyorStairs.key, false);
             //неподвижная линия пути волны и живой HP волны (sonkaextras.fd.WavePath / WaveHealth)
             t.checkPref(sonkaextras.fd.WavePath.key, true);
             t.checkPref(sonkaextras.fd.WaveHealth.key, true);

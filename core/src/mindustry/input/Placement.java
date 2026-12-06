@@ -91,7 +91,8 @@ public class Placement{
         Pools.freeAll(points);
         points.clear();
         if(conveyors && Core.settings.getBool("conveyorpathfinding")){
-            if(astar(startX, startY, endX, endY)){
+            //sonka (из fk4b): тумблер sonka-conveyorstairs - A* без штрафа за поворот, линия идёт «лесенкой» по диагонали, а не углом
+            if(astar(startX, startY, endX, endY, sonkaextras.fd.ConveyorStairs.enabled())){
                 return points;
             }else{
                 return normalizeLine(startX, startY, endX, endY);
@@ -134,7 +135,7 @@ public class Placement{
         try{
             Pools.freeAll(points);
             points.clear();
-            if(!astar(startX, startY, endX, endY)) return false;
+            if(!astar(startX, startY, endX, endY, false)) return false;
             for(Point2 p : points){
                 out.add(new Point2(p.x, p.y));
             }
@@ -779,14 +780,12 @@ public class Placement{
         calculateBridges(plans, new DirectionBridgePlacer(bridge), hasJunction, avoid, forcePlaceable);
     }
 
-    private static float tileHeuristic(Tile tile, Tile other){
-        Block block = control.input.block;
-
-        if(!Build.validPlace(block, player.team(), other.x, other.y, -1)){ //-1 to allow placing right-facing conv on right-facing conv
+    private static float tileHeuristic(Tile tile, Tile other, Block block, mindustry.game.Team team, boolean turnPenalty){
+        if(!Build.validPlace(block, team, other.x, other.y, -1)){ //-1 to allow placing right-facing conv on right-facing conv
             return 20;
             //why is this 20? I forgot how A* works but isn't that a bit low? Pathfinder uses 6000 right?
             //the planner seems to work fine anyway
-        }else{
+        }else if(turnPenalty){
             if(parents.containsKey(tile.pos())){
                 Tile prev = world.tile(parents.get(tile.pos(), 0));
                 if(tile.relativeTo(prev) != other.relativeTo(tile)){
@@ -801,8 +800,22 @@ public class Placement{
         return Math.abs(x1 - x2) + Math.abs(y1 - y2);
     }
 
-    private static boolean validNode(Tile tile, Tile other){
-        Block block = control.input.block;
+    /** Ключ очереди: f (в десятых) в старших битах, затем удаление от прямой старт-финиш, затем позиция тайла. */
+    private static long astarKey(float g, int x, int y, int sx, int sy, int ex, int ey){
+        long f = (long)((g + distanceHeuristic(x, y, ex, ey)) * 10f);
+        return (f << 40) | ((long)lineDeviation(x, y, sx, sy, ex, ey) << 32) | (Point2.pack(x, y) & 0xffffffffL);
+    }
+
+    /** Расстояние от тайла до прямой (sx,sy)-(ex,ey) в полутайлах, 0..255. Из fk4b. */
+    public static int lineDeviation(int x, int y, int sx, int sy, int ex, int ey){
+        int dx = ex - sx, dy = ey - sy;
+        float len = Mathf.len(dx, dy);
+        if(len < 0.001f) return 0;
+        float d = Math.abs((x - sx) * dy - (y - sy) * dx) / len;
+        return Math.min((int)(d * 2f), 255);
+    }
+
+    private static boolean validNode(Block block, Tile other){
         if(block != null && block.canReplace(other.block())){
             return true;
         }else{
@@ -810,7 +823,15 @@ public class Placement{
         }
     }
 
-    private static boolean astar(int startX, int startY, int endX, int endY){
+    private static boolean astar(int startX, int startY, int endX, int endY, boolean stairs){
+        return astar(startX, startY, endX, endY, stairs, control.input.block, player.team());
+    }
+
+    /**
+     * Путь по тайлам для конвейерной линии. {@code stairs} - режим «лесенка» (без штрафа за поворот); блок и команда
+     * приходят параметрами, а не читаются из {@code control.input}/{@code player}: так путь можно проверить тестом без ввода.
+     */
+    private static boolean astar(int startX, int startY, int endX, int endY, boolean stairs, Block block, mindustry.game.Team team){
         Tile start = world.tile(startX, startY);
         Tile end = world.tile(endX, endY);
         if(start == end || start == null || end == null) return false;
@@ -820,33 +841,7 @@ public class Placement{
         parents.clear();
 
         int nodeLimit = 10000;
-        int totalNodes = 0;
-
-        PQueue<Tile> queue = new PQueue<>(10, (a, b) -> Float.compare(costs.get(a.pos(), 0f) + distanceHeuristic(a.x, a.y, end.x, end.y), costs.get(b.pos(), 0f) + distanceHeuristic(b.x, b.y, end.x, end.y)));
-        queue.add(start);
-        boolean found = false;
-        while(!queue.empty() && totalNodes++ < nodeLimit){
-            Tile next = queue.poll();
-            float baseCost = costs.get(next.pos(), 0f);
-            if(next == end){
-                found = true;
-                break;
-            }
-            closed.add(Point2.pack(next.x, next.y));
-            for(Point2 point : Geometry.d4){
-                int newx = next.x + point.x, newy = next.y + point.y;
-                Tile child = world.tile(newx, newy);
-                if(child != null && validNode(next, child)){
-                    if(closed.add(child.pos())){
-                        parents.put(child.pos(), next.pos());
-                        costs.put(child.pos(), tileHeuristic(next, child) + baseCost);
-                        queue.add(child);
-                    }
-                }
-            }
-        }
-
-        if(!found) return false;
+        if(!(stairs ? searchStairs(block, team, start, end, nodeLimit) : searchVanilla(block, team, start, end, nodeLimit))) return false;
         int total = 0;
 
         points.add(Pools.obtain(Point2.class, Point2::new).set(endX, endY));
@@ -865,6 +860,78 @@ public class Placement{
         points.reverse();
 
         return true;
+    }
+
+    /** Ванильный поиск: поворот стоит 8, поэтому линия идёт углом (дословно прежний код). */
+    private static boolean searchVanilla(Block block, mindustry.game.Team team, Tile start, Tile end, int nodeLimit){
+        int totalNodes = 0;
+
+        PQueue<Tile> queue = new PQueue<>(10, (a, b) -> Float.compare(costs.get(a.pos(), 0f) + distanceHeuristic(a.x, a.y, end.x, end.y), costs.get(b.pos(), 0f) + distanceHeuristic(b.x, b.y, end.x, end.y)));
+        queue.add(start);
+        while(!queue.empty() && totalNodes++ < nodeLimit){
+            Tile next = queue.poll();
+            float baseCost = costs.get(next.pos(), 0f);
+            if(next == end){
+                return true;
+            }
+            closed.add(Point2.pack(next.x, next.y));
+            for(Point2 point : Geometry.d4){
+                int newx = next.x + point.x, newy = next.y + point.y;
+                Tile child = world.tile(newx, newy);
+                if(child != null && validNode(block, child)){
+                    if(closed.add(child.pos())){
+                        parents.put(child.pos(), next.pos());
+                        costs.put(child.pos(), tileHeuristic(next, child, block, team, true) + baseCost);
+                        queue.add(child);
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Из fk4b ({@code searchDiagonal}): честный A* без штрафа за повороты - все монотонные пути одной длины равны, а среди
+     * равных первыми раскрываются тайлы ближе к прямой старт-финиш, поэтому конвейер идёт «лесенкой» по диагонали.
+     */
+    private static boolean searchStairs(Block block, mindustry.game.Team team, Tile start, Tile end, int nodeLimit){
+        int totalNodes = 0;
+
+        PriorityQueue<Long> queue = new PriorityQueue<>();
+        costs.put(start.pos(), 0f);
+        queue.add(astarKey(0f, start.x, start.y, start.x, start.y, end.x, end.y));
+        while(!queue.isEmpty() && totalNodes++ < nodeLimit){
+            long top = queue.poll();
+            Tile next = world.tile((int)top);
+            if(next == null || !closed.add(next.pos())) continue;
+            float baseCost = costs.get(next.pos(), 0f);
+            if(next == end){
+                return true;
+            }
+            for(Point2 point : Geometry.d4){
+                int newx = next.x + point.x, newy = next.y + point.y;
+                Tile child = world.tile(newx, newy);
+                if(child != null && !closed.contains(child.pos()) && validNode(block, child)){
+                    float c = baseCost + tileHeuristic(next, child, block, team, false);
+                    if(c < costs.get(child.pos(), Float.POSITIVE_INFINITY)){
+                        parents.put(child.pos(), next.pos());
+                        costs.put(child.pos(), c);
+                        queue.add(astarKey(c, newx, newy, start.x, start.y, end.x, end.y));
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Путь по тайлам для линии конвейера с явными блоком и командой - вход для теста ({@code stairs}: лесенка или ванильный угол).
+     * Вызывающий владеет возвращёнными точками не дольше следующего вызова (как у {@link #pathfindLine}).
+     */
+    static Seq<Point2> conveyorPath(Block block, mindustry.game.Team team, int startX, int startY, int endX, int endY, boolean stairs){
+        Pools.freeAll(points);
+        points.clear();
+        return astar(startX, startY, endX, endY, stairs, block, team) ? points : null;
     }
 
     /**
