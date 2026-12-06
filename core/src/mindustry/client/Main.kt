@@ -512,15 +512,17 @@ object Main : ApplicationListener {
         var aimY = if (hide) unit.y + Angles.trnsy(unit.rotation, 4f * Vars.tilesize) else unit.aimY
         // курсор-мимик (sonkaextras.CursorMimic): иногда курсор для других летает у врага/вражеского ядра; сам считает и плавность, и «отпустить при стрельбе»
         if (sonkaextras.CursorMimic.apply(aimX, aimY, mimicTmp)) { aimX = mimicTmp.x; aimY = mimicTmp.y }
+        // sonka (из fk4b): «умная прозрачность» шлёт тот же флаг ASSISTING, что и настоящий помощник (AssistPath)
+        val assist = sonkaextras.fd.SmartTransparency.sendAssistFlag(Navigation.currentlyFollowing is AssistPath)
         return when {
             Vars.player.dead() -> Tmp.v1.set(0F, 0F)
             Server.current.ghost -> Tmp.v1.set(aimX, aimY)
-            Navigation.currentlyFollowing is AssistPath && show ->
+            assist && show ->
                 Tmp.v1.set(
                     FloatEmbed.embedInFloat(aimX, ClientVars.FOO_USER),
                     FloatEmbed.embedInFloat(aimY, ClientVars.ASSISTING)
                 )
-            Navigation.currentlyFollowing is AssistPath ->
+            assist ->
                 Tmp.v1.set(
                     FloatEmbed.embedInFloat(aimX, ClientVars.ASSISTING),
                     FloatEmbed.embedInFloat(aimY, ClientVars.ASSISTING)

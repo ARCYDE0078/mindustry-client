@@ -97,6 +97,7 @@ sec:modsec-qol
 key:rtsallcommands
 key:sonka-rtsgroups
 key:sonka-rtswound
+key:sonka-smarttransparency
 key:rtsallmineitems
 key:commandmodehold
 key:unitboosthold

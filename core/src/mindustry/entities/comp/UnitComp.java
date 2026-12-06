@@ -979,6 +979,8 @@ abstract class UnitComp implements Healthc, Physicsc, Hitboxc, Statusc, Teamc, I
         UnitType.currentAlpha =
             ClientVars.hidingUnits || ClientVars.hidingAirUnits && isFlying() ? 0 :
             (controller() instanceof Player p && p.assisting && !p.isLocal() && !type.isModded()) ? UnitType.formationAlpha : // Don't draw modded units with partial transparency as it won't apply to custom UnitType.draw() code
+            // sonka (из fk4b): «умная прозрачность» - свой юнит тоже полупрозрачный (тумблер sonka-smarttransparency, по умолчанию выкл)
+            sonkaextras.fd.SmartTransparency.fadeLocalUnit(controller() instanceof Player p && p.isLocal(), type.isModded()) ? UnitType.formationAlpha :
             type.typeAlpha;
         if (UnitType.currentAlpha == 0) return; // Don't bother drawing what we can't see.
 
