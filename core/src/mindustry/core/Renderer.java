@@ -231,6 +231,8 @@ public class Renderer implements ApplicationListener{
             }
 
             camera.position.sub(camShakeOffset);
+            //sonka (из fk4b): плавающие камеры - не больше одного лишнего вида за кадр, ПОСЛЕ основного (не внутри pixelate-буфера)
+            sonkaextras.fd.WatchWindows.renderNext();
         }
 
         //glGetError can be expensive, so only check it periodically
@@ -453,6 +455,53 @@ public class Renderer implements ApplicationListener{
         Draw.sort(false);
 
         Events.fire(Trigger.postDraw);
+    }
+
+    /**
+     * Нарисовать мир второй камерой в свой буфер, не трогая ввод, HUD и события основной (sonkaextras.fd.WatchWindows).
+     * Порт из fk4b: пол, тени, стены, блоки, юниты, тьма и туман; без воды/щитов/света (они сами используют буфер эффектов).
+     * Камера Core подменяется на время вызова: BlockRenderer/Floor читают именно её.
+     */
+    public void drawWatchView(Camera view, FrameBuffer target){
+        Camera mainCamera = camera;
+        boolean water = animateWater, shields = animateShields, lighting = drawLight;
+        target.begin(clearColor);
+        try{
+            camera = view;
+            view.update();
+            Lod.update(target.getWidth() / view.width);
+            animateWater = animateShields = drawLight = false;
+            Draw.reset();
+            Draw.proj(view);
+            blocks.processBlocks(false);
+            Draw.sort(true);
+
+            Draw.draw(Layer.floor, blocks.floor::drawFloor);
+            Draw.draw(Layer.block - 1f, blocks::drawShadows);
+            Draw.draw(Layer.block - 0.09f, () -> {
+                blocks.floor.beginDraw();
+                blocks.floor.drawLayer(CacheLayer.walls);
+            });
+            Draw.drawRange(Layer.blockBuilding, () -> Draw.shader(Shaders.blockbuild, true), Draw::shader);
+            blocks.drawBlocks(false);
+            //та же подмена, что в основном проходе: «скрыть юнитов» действует и в плавающей камере
+            Groups.draw.draw(d -> {
+                if(!agzam4.gameutils.UnitsVisibility.skipDraw(d)) d.draw();
+            });
+            if(enableDarkness) Draw.draw(Layer.darkness, blocks::drawDarkness);
+            if(state.rules.fog) Draw.draw(Layer.fogOfWar, fog::drawOverlay);
+            Draw.flush();
+        }finally{
+            Draw.sort(false);
+            Draw.reset();
+            target.end();
+            camera = mainCamera;
+            animateWater = water;
+            animateShields = shields;
+            drawLight = lighting;
+            Lod.update();
+            Draw.proj(mainCamera);
+        }
     }
 
     protected void drawBackground(){

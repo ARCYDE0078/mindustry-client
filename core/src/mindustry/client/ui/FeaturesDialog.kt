@@ -151,6 +151,9 @@ object FeaturesDialog : BaseDialog("@client.features") {
                 btns.button("@client.sonka.drill.open", Icon.production) { hide(); sonkaextras.fd.AutoDrillPlacer.toggle() }
                 btns.button("@client.sonka.polyai.open", Icon.units) { hide(); sonkaextras.fd.PolyAi.showSettings() }
                     .disabled { !Vars.state.isGame() }
+                // плавающие камеры (до трёх окон поверх HUD): окно открывается поверх игры, диалог закрываем
+                btns.button("@client.sonka.watch.open", Icon.eye) { hide(); sonkaextras.fd.WatchWindows.open() }
+                    .disabled { !Vars.state.isGame() }
             }
 
             val he = HeliumMod.heModsDialog

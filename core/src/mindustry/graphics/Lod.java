@@ -17,12 +17,16 @@ public class Lod{
     public static float alpha2 = 1f;
 
     public static void update(){
+        update(graphics.getWidth() / camera.width);
+    }
+
+    /** sonka (из fk4b): масштаб передаётся явно - у плавающей камеры (sonkaextras.fd.WatchWindows) свой буфер кадра, не экран. */
+    public static void update(float scale){
         if(disable || !settings.getBool("lodfade", true)){
             l1 = l2 = true;
             alpha2 = alpha1 = 1f;
             return;
         }
-        float scale = graphics.getWidth() / camera.width;
 
         alpha1 = Mathf.clamp((scale - threshold1) / fade);
         alpha2 = Mathf.clamp((scale - threshold2) / fade);

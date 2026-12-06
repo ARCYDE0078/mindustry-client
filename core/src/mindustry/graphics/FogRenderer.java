@@ -104,6 +104,12 @@ public final class FogRenderer{
             Draw.proj(Core.camera);
         }
 
+        drawOverlay();
+    }
+
+    /** sonka (из fk4b): наложить туман текущего игрока поверх другого вида готовыми текстурами основного прохода. */
+    public void drawOverlay(){
+        if(fogControl.getDiscovered(player.team()) == null) return;
         if(state.rules.staticFog){
             staticFog.getTexture().setFilter(TextureFilter.linear);
         }
