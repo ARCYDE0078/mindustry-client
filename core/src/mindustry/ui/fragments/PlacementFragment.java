@@ -622,6 +622,8 @@ public class PlacementFragment{
                             int[] logicedCounts = countBox[1];
 
                             u.clearChildren();
+                            //sonka: фильтры выделения (sonkaextras.fd.RtsGroups) над списком команд
+                            sonkaextras.fd.RtsGroups.toolbar(u);
                             var units = control.input.selectedUnits;
                             if(units.size > 0){
                                 usedCommands.clear();
@@ -793,7 +795,17 @@ public class PlacementFragment{
                                         .with(b -> b.update(() -> b.setChecked(sonkaextras.TurretDrain.enabled())));
                                 }).fillX().padTop(4f).left();
                             }else{
-                                u.add(Core.bundle.get("commandmode.nounits")).color(Color.lightGray).growX().center().labelAlign(Align.center).pad(6);
+                                //sonka: пока эти наборы не пусты, update() перестраивает панель КАЖДЫЙ кадр, и кнопки фильтров
+                                //(RtsGroups) не успевают получить второй клик
+                                usedCommands.clear();
+                                usedStances.clear();
+                                commands.clear();
+                                stances.clear();
+                                if(control.input.commandBuildings.any()){
+                                    sonkaextras.fd.RtsGroups.fillBuildings(u);
+                                }else{
+                                    u.add(Core.bundle.get("commandmode.nounits")).color(Color.lightGray).growX().center().labelAlign(Align.center).pad(6);
+                                }
                             }
                         };
 

@@ -159,6 +159,9 @@ public final class ChainWarn{
             t.checkPref(sonkaextras.fd.ThreatRadar.soundKey, true);
             t.sliderPref(sonkaextras.fd.ThreatRadar.rangeKey, sonkaextras.fd.ThreatRadar.DEF_RANGE, 10, 150, 5, v -> v + " " + Core.bundle.get("client.sonka.antisplash.tiles"));
             t.sliderPref(sonkaextras.fd.ThreatRadar.minCountKey, sonkaextras.fd.ThreatRadar.DEF_MIN_COUNT, 1, 20, 1, v -> String.valueOf(v));
+            //фильтры выделения в режиме команд (sonkaextras.fd.RtsGroups): здоровье/атака/помощь/воздух/земля/море, фабрики
+            t.checkPref(sonkaextras.fd.RtsGroups.key, true);
+            t.sliderPref(sonkaextras.fd.RtsGroups.woundKey, sonkaextras.fd.RtsGroups.DEF_WOUND, 10, 90, 5, v -> v + "%");
             //клиент как «мозг» процессоров (procdriver) и курсор-мимик
             t.checkPref(sonkaextras.procdriver.ProcDriver.enabledKey, true);
             t.checkPref(CursorMimic.enabledKey, false);

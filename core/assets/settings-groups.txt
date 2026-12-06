@@ -92,6 +92,8 @@ sec:modsec-qol
 # ───────────────────────── Юниты и бой ─────────────────────────
 [fn-units]
 key:rtsallcommands
+key:sonka-rtsgroups
+key:sonka-rtswound
 key:rtsallmineitems
 key:commandmodehold
 key:unitboosthold

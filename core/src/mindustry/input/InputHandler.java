@@ -2771,7 +2771,7 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
         tmpUnits.clear();
         float rad = 4f;
         tree.intersect(x - rad/2f, y - rad/2f, rad, rad, tmpUnits);
-        return tmpUnits.min(u -> u.isCommandable(), u -> u.dst(x, y) - u.hitSize/2f);
+        return tmpUnits.min(u -> u.isCommandable() && !commandHides(u), u -> u.dst(x, y) - u.hitSize/2f);
     }
 
     public @Nullable Unit selectedEnemyUnit(float x, float y){
@@ -2806,8 +2806,18 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
         tmpUnits.clear();
         float rad = 4f;
         tree.intersect(Tmp.r1.set(x - rad/2f, y - rad/2f, rad*2f + w, rad*2f + h).normalize(), tmpUnits);
-        tmpUnits.removeAll(u -> !u.isCommandable() || !predicate.get(u));
+        tmpUnits.removeAll(u -> !u.isCommandable() || commandHides(u) || !predicate.get(u));
         return tmpUnits;
+    }
+
+    /**
+     * Спрятанные клиентом юниты (кнопки «скрыть юнитов» / «скрыть воздушных») новая рамка выделения не берёт: иначе
+     * выделяешь невидимое. Уже выбранные остаются. Порт из fk4b; используется и фильтрами sonkaextras.fd.RtsGroups.
+     */
+    public static boolean commandHides(Unit unit){
+        if(unit == null) return true;
+        if(ClientVars.hidingUnits) return true;
+        return ClientVars.hidingAirUnits && unit.isFlying();
     }
 
     public Seq<Unit> selectedCommandUnits(float x, float y, float w, float h){
