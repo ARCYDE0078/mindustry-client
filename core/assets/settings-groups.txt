@@ -79,6 +79,7 @@ key:doubletapmine
 key:mineanything
 key:sonka-oreadsorb
 key:sonka-polyai
+key:sonka-builderassist
 key:autotarget
 key:automega
 key:eui-action-delay

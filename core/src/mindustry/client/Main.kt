@@ -166,6 +166,8 @@ object Main : ApplicationListener {
         // sonka: трассировка лент/труб под курсором (sonkaextras.fd.TransportScan), по умолчанию выключена;
         // раскраска энергосетей на миникарте рисуется из MinimapRenderer (sonkaextras.fd.PowerGrids)
         sonkaextras.fd.TransportScan.init()
+        // sonka: «помогать строителям» для нова/вела и других типов (sonkaextras.fd.BuilderAssist), по умолчанию выключено
+        sonkaextras.fd.BuilderAssist.init()
 
         // sonka: «что нового» после обновления - заметки релизов custom-b(M..N] с GitHub
         // (sonkaextras.WhatsNew, правила показа в его javadoc); тоже только вешает слушатель

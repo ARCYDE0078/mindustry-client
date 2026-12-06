@@ -554,6 +554,8 @@ public class HudFragment{
                     //sonka: прогноз следующей волны (идея из fk4b); правый клик - предупреждение перед волной есть в настройках
                     modeIcon(st, sonkaextras.fd.WaveForecast::enabled, sonkaextras.fd.WaveForecast::toggle, Icon.warning.tint(1f, 0.6f, 0.2f, a), Core.bundle.get("client.sonka.hud.waveforecast"), null);
                     modeIcon(st, sonkaextras.fd.PolyAi::enabled, sonkaextras.fd.PolyAi::toggle, new TextureRegionDrawable(UnitTypes.poly.uiIcon), Core.bundle.get("client.sonka.hud.polyai"), null);
+                    //sonka: нова/вела и др. выбранные типы помогают строителям (идея из GL-Client); типы - в окне функций клиента
+                    modeIcon(st, sonkaextras.fd.BuilderAssist::enabled, sonkaextras.fd.BuilderAssist::toggle, new TextureRegionDrawable(UnitTypes.nova.uiIcon), Core.bundle.get("client.sonka.hud.builderassist"), null);
                     modeIcon(st, () -> showingMassDrivers, () -> showingMassDrivers ^= true, new TextureRegionDrawable(Blocks.massDriver.region), "Showing Massdriver Links", Binding.showMassdriverConfigs);
                     modeIcon(st, () -> showingOverdrives, () -> showingOverdrives ^= true, new TextureRegionDrawable(Blocks.overdriveProjector.region), "Showing Overdrive Ranges", Binding.showTurretRanges);
                     modeIcon(st, () -> Core.settings.getBool("showdomes"), () -> Core.settings.put("showdomes", !Core.settings.getBool("showdomes")), Icon.commandRally, "Showing Dome Ranges", Binding.showReactorAndDomeRanges);

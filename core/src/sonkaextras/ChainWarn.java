@@ -164,6 +164,8 @@ public final class ChainWarn{
             t.sliderPref(sonkaextras.fd.RtsGroups.woundKey, sonkaextras.fd.RtsGroups.DEF_WOUND, 10, 90, 5, v -> v + "%");
             //автопилот своего юнита (sonkaextras.fd.PolyAi): настройки поведения - в окне «Настройки автопилота»
             t.checkPref(sonkaextras.fd.PolyAi.key, false);
+            //юниты выбранных типов (нова/вела...) переходят на «помогать» (sonkaextras.fd.BuilderAssist); типы - в окне функций клиента
+            t.checkPref(sonkaextras.fd.BuilderAssist.key, false);
             //редактор логики: отмена/возврат, подсказки имён, найти и заменить (sonkaextras.fd.LogicEditor)
             t.checkPref(sonkaextras.fd.LogicEditor.key, true);
             //«скрыть эффекты выстрелов» (sonkaextras.fd.HideEffects): тумблер ещё и в ряду режимов HUD
