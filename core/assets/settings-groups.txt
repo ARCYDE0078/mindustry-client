@@ -78,6 +78,7 @@ key:automineonpause*
 key:doubletapmine
 key:mineanything
 key:sonka-oreadsorb
+key:sonka-polyai
 key:autotarget
 key:automega
 key:eui-action-delay

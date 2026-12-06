@@ -24,6 +24,8 @@ class MinePath @JvmOverloads constructor(
     private var coreIdle = false
     private var bestItem: Item? = null
     var tile: Tile? = null
+    /** Копать только вне красных зон вражеских турелей, даже если настройка safemining выключена (автопилот поли в АФК-режиме). */
+    @JvmField var forceSafe = false
 
     init {
         val split = args.lowercase().split("\\s".toRegex())
@@ -68,7 +70,7 @@ class MinePath @JvmOverloads constructor(
 
         val core = player.closestCore() ?: return
         val maxCap = if (cap <= 0) core.storageCapacity else core.storageCapacity.coerceAtMost(cap)
-        val safe = SafeMining.enabled
+        val safe = SafeMining.enabled || forceSafe
         bestItem = items.min({ player.unit().canMine(it) && it.found() && (!safe || SafeMining.oreFor(player.unit(), it) != null) }) { core.items[it].toFloat() } ?: run {
             if (safe) items.each { if (player.unit().canMine(it) && it.found()) SafeMining.notifyUnavailable(it) }
             return

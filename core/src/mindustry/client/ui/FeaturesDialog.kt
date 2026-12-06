@@ -149,6 +149,7 @@ object FeaturesDialog : BaseDialog("@client.features") {
                 btns.button("@client.sonka.upgrade.open", Icon.upOpen) { hide(); sonkaextras.fd.AreaUpgrade.toggle() }
                     .disabled { !Vars.state.isGame() }
                 btns.button("@client.sonka.drill.open", Icon.production) { hide(); sonkaextras.fd.AutoDrillPlacer.toggle() }
+                btns.button("@client.sonka.polyai.open", Icon.units) { hide(); sonkaextras.fd.PolyAi.showSettings() }
                     .disabled { !Vars.state.isGame() }
             }
 

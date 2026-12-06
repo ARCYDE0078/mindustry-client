@@ -1580,6 +1580,9 @@ public class DesktopInput extends InputHandler{
     }
 
     protected void updateMovement(Unit unit, boolean ignoreKeys){ // Heavily modified to support navigation
+        //режим поли (sonkaextras.fd.PolyAi): юнитом правит автопилот, обычный ввод пропускается
+        if(sonkaextras.fd.PolyAi.drive(unit)) return;
+
         boolean omni = unit.type.omniMovement;
 
         float speed = unit.speed();

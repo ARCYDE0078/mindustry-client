@@ -551,6 +551,7 @@ public class HudFragment{
                     modeIcon(st, () -> hidingPlans, () -> hidingPlans ^= true, new SlashTextureRegionDrawable(Icon.effect.getRegion(), new Color(0.5f, 0.5f, 0.5f, a)), "Hiding Plans", Binding.hideBlocks, "Shift");
                     //sonka: вспышки выстрелов и взрывы закрывают юнитов, стоящих в них (идея из GL-Client); хоткея нет
                     modeIcon(st, sonkaextras.fd.HideEffects::get, sonkaextras.fd.HideEffects::toggle, new SlashTextureRegionDrawable(Icon.star.getRegion(), new Color(1f, 0.8f, 0.4f, a)), Core.bundle.get("client.sonka.hud.hideeffects"), null);
+                    modeIcon(st, sonkaextras.fd.PolyAi::enabled, sonkaextras.fd.PolyAi::toggle, new TextureRegionDrawable(UnitTypes.poly.uiIcon), Core.bundle.get("client.sonka.hud.polyai"), null);
                     modeIcon(st, () -> showingMassDrivers, () -> showingMassDrivers ^= true, new TextureRegionDrawable(Blocks.massDriver.region), "Showing Massdriver Links", Binding.showMassdriverConfigs);
                     modeIcon(st, () -> showingOverdrives, () -> showingOverdrives ^= true, new TextureRegionDrawable(Blocks.overdriveProjector.region), "Showing Overdrive Ranges", Binding.showTurretRanges);
                     modeIcon(st, () -> Core.settings.getBool("showdomes"), () -> Core.settings.put("showdomes", !Core.settings.getBool("showdomes")), Icon.commandRally, "Showing Dome Ranges", Binding.showReactorAndDomeRanges);
