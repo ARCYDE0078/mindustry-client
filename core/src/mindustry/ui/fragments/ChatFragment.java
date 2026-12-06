@@ -676,7 +676,9 @@ public class ChatFragment extends Table{
 
     /** Adds a message, see {@link #addMsg} for ChatMessage return type */
     public void addMessage(String message) {
-        addMsg(message);
+        // sonka (из GL): локальные сообщения клиента и модов тоже получают кликабельные координаты (раньше их искали только
+        // в сообщениях сервера/игроков и в тех местах, где вызывающий сам звал findCoords)
+        NetClient.findCoords(addMsg(message));
     }
 
     public void doFade(float seconds){
