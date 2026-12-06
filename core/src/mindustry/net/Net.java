@@ -33,6 +33,8 @@ public class Net{
     private boolean active;
     private boolean clientLoaded;
     private @Nullable StreamBuilder currentStream;
+    /** Команда ретранслятора (CLaJ), которую надо отправить сразу после Connect, до рукопожатия игры. */
+    private @Nullable ByteBuffer clientConnectPreamble;
 
     private final Seq<Packet> packetQueue = new Seq<>();
     private final ObjectMap<Class<?>, Cons> clientListeners = new ObjectMap<>();
@@ -166,6 +168,11 @@ public class Net{
      * Connect to an address.
      */
     public void connect(String ip, int port, Runnable success){
+        connect(ip, port, null, success);
+    }
+
+    /** Connects through a relay that expects a TCP preamble before the game handshake. */
+    public void connect(String ip, int port, @Nullable ByteBuffer preamble, Runnable success){
         streams.clear();
         currentStream = null;
 
@@ -173,6 +180,7 @@ public class Net{
             if(!active){
                 Events.fire(new ClientServerConnectEvent(ip, port));
                 provider.connectClient(ip, port, success);
+                clientConnectPreamble = preamble;
                 active = true;
                 server = false;
             }else{
@@ -218,6 +226,7 @@ public class Net{
             Events.fire(new EventType.MenuReturnEvent());
         }
         provider.disconnectClient();
+        clientConnectPreamble = null;
         server = false;
         active = false;
         for(var stream : streams){
@@ -287,6 +296,12 @@ public class Net{
         }
 
         object.handled();
+
+        if(object instanceof Connect && client() && clientConnectPreamble != null){
+            var preamble = clientConnectPreamble;
+            clientConnectPreamble = null;
+            send(preamble, true);
+        }
 
         if(object instanceof StreamBegin b){
             streams.put(b.id, currentStream = new StreamBuilder(b, ((Streamable)Net.newPacket(b.type)).incremental()));
