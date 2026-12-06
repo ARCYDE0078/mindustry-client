@@ -176,6 +176,8 @@ public final class ChainWarn{
             t.checkPref(sonkaextras.fd.SmartTransparency.key, false);
             //лента при протяжке идёт «лесенкой» по диагонали, а не углом (sonkaextras.fd.ConveyorStairs), по умолчанию выключено
             t.checkPref(sonkaextras.fd.ConveyorStairs.key, false);
+            //значок выбранного предмета на сортировщике (sonkaextras.fd.SorterIcon); кэш рисования сортировщиков пересобираем при смене, по умолчанию выключено
+            t.checkPref(sonkaextras.fd.SorterIcon.key, false, v -> sonkaextras.fd.SorterIcon.recacheAll());
             //неподвижная линия пути волны и живой HP волны (sonkaextras.fd.WavePath / WaveHealth)
             t.checkPref(sonkaextras.fd.WavePath.key, true);
             t.checkPref(sonkaextras.fd.WaveHealth.key, true);

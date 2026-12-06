@@ -84,6 +84,9 @@ public class Sorter extends Block{
             }
 
             super.draw();
+
+            //sonka (из fk4b): значок выбранного предмета поверх цветной клетки, тумблер sonka-sorticon (кэш пересобирается при его смене)
+            if(sonkaextras.fd.SorterIcon.shouldDraw(sortItem)) sonkaextras.fd.SorterIcon.draw(sortItem, x, y);
         }
 
         @Override

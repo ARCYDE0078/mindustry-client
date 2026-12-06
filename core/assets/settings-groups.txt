@@ -32,6 +32,7 @@ hdr:input
 sec:schematics
 key:conveyorpathfinding
 key:sonka-conveyorstairs
+key:sonka-sorticon
 key:buildautopause
 key:blockreplace
 key:plastaniumcrossbridges
