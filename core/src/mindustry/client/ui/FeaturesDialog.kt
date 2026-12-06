@@ -145,6 +145,9 @@ object FeaturesDialog : BaseDialog("@client.features") {
                 btns.button("@client.sonka.hotkeys.title", Icon.book) { sonkaextras.hotkeys.HotkeysDialog.open() }
                 btns.button("@client.sonka.report.title", Icon.fileText) { sonkaextras.DiagReport.ReportDialog().show() }
                 btns.button("@client.sonka.dbdeath.open", Icon.book) { Vars.ui.database.show() }
+                // выделение области идёт на игровом экране: окно закрываем, иначе оно перекроет рамку
+                btns.button("@client.sonka.upgrade.open", Icon.upOpen) { hide(); sonkaextras.fd.AreaUpgrade.toggle() }
+                    .disabled { !Vars.state.isGame() }
             }
 
             val he = HeliumMod.heModsDialog

@@ -152,6 +152,8 @@ object Main : ApplicationListener {
         sonkaextras.fd.ProcessorStatus.init()
         // sonka: радар угроз - стрелки на группы врагов за краем экрана и оповещения (sonkaextras.fd.ThreatRadar)
         sonkaextras.fd.ThreatRadar.init()
+        // sonka: улучшение блоков в выделенной области (sonkaextras.fd.AreaUpgrade)
+        sonkaextras.fd.AreaUpgrade.init()
 
         // sonka: «что нового» после обновления - заметки релизов custom-b(M..N] с GitHub
         // (sonkaextras.WhatsNew, правила показа в его javadoc); тоже только вешает слушатель

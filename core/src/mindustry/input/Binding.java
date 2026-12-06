@@ -198,7 +198,10 @@ public class Binding{
     controlGroupAdditive = KeyBind.add("control_group_additive", KeyCode.shiftLeft),
     navigateIgnoreObstaclesModifier = KeyBind.add("navigate_ignore_obstacles_modifier", KeyCode.altLeft),
     spectateControllerModifier = KeyBind.add("spectate_controller_modifier", KeyCode.shiftLeft),
-    forceBuildSchematicModifier = KeyBind.add("force_build_schematic_modifier", KeyCode.controlLeft)
+    forceBuildSchematicModifier = KeyBind.add("force_build_schematic_modifier", KeyCode.controlLeft),
+    //sonka: улучшение блоков в выделенной области (sonkaextras.fd.AreaUpgrade); клавиша не назначена - вход ещё
+    //и кнопкой в «Функциях клиента» (на Android клавиатуры нет)
+    areaUpgrade = KeyBind.add("area_upgrade", KeyCode.unset, "client")
     ;
 
     /**
