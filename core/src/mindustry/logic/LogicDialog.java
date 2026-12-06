@@ -5,6 +5,7 @@ import arc.func.*;
 import arc.graphics.*;
 import arc.input.*;
 import arc.scene.actions.*;
+import arc.scene.event.*;
 import arc.scene.ui.*;
 import arc.scene.ui.TextButton.*;
 import arc.scene.ui.layout.*;
@@ -33,6 +34,8 @@ public class LogicDialog extends BaseDialog{
     @Nullable LExecutor executor;
     GlobalVarsDialog globalsDialog = new GlobalVarsDialog();
     boolean wasRows, wasPortrait, forceRestart;
+    /** sonkaextras.fd.LogicEditor: полоска подсказок имён под полем ввода (высота 0, пока подсказок нет). */
+    public Table suggestBar = new Table();
 
     public LogicDialog(){
         super("logic");
@@ -45,6 +48,7 @@ public class LogicDialog extends BaseDialog{
         addCloseListener();
 
         shown(this::setup);
+        shown(() -> sonkaextras.fd.LogicEditor.onOpen(canvas));
         shown(() -> {
             wasRows = LCanvas.isCompact();
             wasPortrait = Core.graphics.isPortrait();
@@ -70,7 +74,27 @@ public class LogicDialog extends BaseDialog{
 
         add(canvas).grow().name("canvas");
         row();
+        add(suggestBar).growX().height(0f);
+        row();
         add(buttons).growX().name("canvas");
+        update(() -> sonkaextras.fd.LogicEditor.tick(canvas));
+
+        //Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z по истории правок (захватывающий слушатель: поле ввода иначе съест Ctrl+Z само)
+        addCaptureListener(new InputListener(){
+            @Override
+            public boolean keyDown(InputEvent event, KeyCode keycode){
+                if(!sonkaextras.fd.LogicEditor.enabled() || !Core.input.ctrl() || Core.input.alt()) return false;
+                if(keycode == KeyCode.z && !Core.input.shift() && sonkaextras.fd.LogicEditor.undo(canvas)){
+                    event.stop();
+                    return true;
+                }
+                if((keycode == KeyCode.y || (keycode == KeyCode.z && Core.input.shift())) && sonkaextras.fd.LogicEditor.redo(canvas)){
+                    event.stop();
+                    return true;
+                }
+                return false;
+            }
+        });
     }
 
     public static Color typeColor(LVar s, Color color){
@@ -144,6 +168,13 @@ public class LogicDialog extends BaseDialog{
                             ui.showException(e);
                         }
                     }).marginLeft(12f).disabled(b -> Core.app.getClipboardText() == null).row();
+
+                    if(sonkaextras.fd.LogicEditor.enabled()){
+                        t.button("@client.sonka.logic.find", Icon.zoom, style, () -> {
+                            dialog.hide();
+                            sonkaextras.fd.LogicEditor.openFind(canvas);
+                        }).marginLeft(12f).row();
+                    }
 
                     //qolc: save/load the current code to/from the !mlog library (<data>/qol/mlog/*.txt)
                     if(mindustry.client.ComponentBoot.enabled("qolc")) qolc.mlog.MlogLibrary.buildEditMenuButtons(t, style, canvas, dialog::hide);
