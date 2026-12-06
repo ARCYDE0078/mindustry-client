@@ -53,6 +53,8 @@ public class RulesDialogMod extends MUMod{
     private final BetterBannedContentDialog<Block> betterBannedBlocks;
     private final BetterBannedContentDialog<UnitType> betterBannedUnits;
     private final PlanetBackgroundDialog planetBackgroundDialog;
+    // sonka: выбор текстурного фона карты (Rules.backgroundTexture)
+    private final BackgroundTextureDialog backgroundTextureDialog;
 
     private final BannedContentDialog<Block> oldBannedBlocks;
     private final BannedContentDialog<UnitType> oldBannedUnits;
@@ -72,6 +74,7 @@ public class RulesDialogMod extends MUMod{
         betterBannedBlocks = new BetterBannedContentDialog<>("@bannedblocks", ContentType.block, Block::canBeBuilt);
         betterBannedUnits = new BetterBannedContentDialog<>("@bannedunits", ContentType.unit, u -> !u.isHidden());
         planetBackgroundDialog = new PlanetBackgroundDialog();
+        backgroundTextureDialog = new BackgroundTextureDialog();
 
         oldBannedBlocks = Reflect.get(dialog, "bannedBlocks");
         oldBannedUnits = Reflect.get(dialog, "bannedUnits");
@@ -204,6 +207,14 @@ public class RulesDialogMod extends MUMod{
                 table.button("@rules.planetbackground", () -> planetBackgroundDialog.show(rules)).width(300f).left();
                 table.left().row();
             }).fillX(), "@rules.planetbackground");
+            dialog.current.row();
+        }
+        // sonka: текстурный фон (space/clouds/fog...) рядом с планетным - тот же раздел и тот же тумблер настроек
+        if(matches("rules.backgroundtexture")){
+            dialog.ruleInfo(dialog.current.table(table -> {
+                table.button("@rules.backgroundtexture", () -> backgroundTextureDialog.show(rules)).width(300f).left();
+                table.left().row();
+            }).fillX(), "@rules.backgroundtexture");
             dialog.current.row();
         }
     }
