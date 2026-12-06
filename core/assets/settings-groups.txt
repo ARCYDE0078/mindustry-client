@@ -77,6 +77,7 @@ sec:autotransfer
 key:automineonpause*
 key:doubletapmine
 key:mineanything
+key:sonka-oreadsorb
 key:autotarget
 key:automega
 key:eui-action-delay

@@ -156,6 +156,8 @@ object Main : ApplicationListener {
         sonkaextras.fd.AreaUpgrade.init()
         // sonka: авторасстановка буров на жилу (sonkaextras.fd.AutoDrillPlacer)
         sonkaextras.fd.AutoDrillPlacer.init()
+        // sonka: прилипание цели добычи к ближайшей руде (sonkaextras.fd.OreAdsorb)
+        sonkaextras.fd.OreAdsorb.init()
 
         // sonka: «что нового» после обновления - заметки релизов custom-b(M..N] с GitHub
         // (sonkaextras.WhatsNew, правила показа в его javadoc); тоже только вешает слушатель
