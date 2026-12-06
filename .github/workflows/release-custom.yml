@@ -66,6 +66,7 @@ jobs:
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
         run: |
           cp desktop/build/libs/Mindustry.jar Mindustry-custom-desktop.jar
           # Контрольная сумма для апдейтера клиента (BeControl.verifyDownload). Имя файла НАМЕРЕННО без слов
@@ -73,6 +74,21 @@ jobs:
           # не должна быть принята ими за jar. Грузим ПОСЛЕ jar, чтобы порядок ассетов для них не менялся.
           sha256sum Mindustry-custom-desktop.jar > checksums.sha256
           cat checksums.sha256
-          gh release create "${{ github.ref_name }}" Mindustry-custom-desktop.jar checksums.sha256 \
+          # Подпись Ed25519 (UpdateVerifier, release/SignRelease.java). Если в клиент вписан публичный ключ, клиенты
+          # принимают ТОЛЬКО подписанные релизы - тогда релиз без секрета UPDATE_SIGNING_KEY публиковать нельзя (его не
+          # поставит ни один обновлённый клиент), и мы падаем. Пока ключа в клиенте нет, подпись необязательна.
+          ASSETS="Mindustry-custom-desktop.jar checksums.sha256"
+          if [ -n "$UPDATE_SIGNING_KEY" ]; then
+            KEYFILE="$RUNNER_TEMP/update-signing.key"
+            ( umask 077; printf '%s\n' "$UPDATE_SIGNING_KEY" > "$KEYFILE" )
+            java release/SignRelease.java sign "$KEYFILE" desktop Mindustry-custom-desktop.jar
+            rm -f "$KEYFILE"
+            mv Mindustry-custom-desktop.jar.sig update.sig
+            ASSETS="$ASSETS update.sig"
+          elif grep -q 'publicKey = "[^"]' core/src/mindustry/net/UpdateVerifier.java; then
+            echo "::error::UpdateVerifier.publicKey is set but the UPDATE_SIGNING_KEY secret is missing: an unsigned release would never install"
+            exit 1
+          fi
+          gh release create "${{ github.ref_name }}" $ASSETS \
             --title "${{ github.ref_name }}" \
             --notes-file release-notes.md

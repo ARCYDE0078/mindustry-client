@@ -35,6 +35,10 @@ public class BeControl{
     static final String CHECKSUM_ASSET = "checksums.sha256";
     /** Откуда брать ожидаемый SHA-256 скачиваемого jar: ссылка на {@link #CHECKSUM_ASSET} релиза (null - нет такого ассета). */
     private volatile String updateHashUrl;
+    /** Имя ассета с подписью релиза (формат {@link UpdateVerifier}), кладётся release-custom.yml. Имя без слов desktop/mindustry: старые клиенты выбирают jar по ним. */
+    static final String SIGNATURE_ASSET = "update.sig";
+    /** Ссылка на {@link #SIGNATURE_ASSET} релиза (null - такого ассета нет). Нужна только когда в {@link UpdateVerifier#publicKey} вписан ключ. */
+    private volatile String updateSigUrl;
     /** Ожидаемый SHA-256 из поля `digest` ассета в ответе GitHub API (null - API не отдал; у атом-фолбэка его нет). */
     private volatile String updateSha256;
     /**
@@ -178,6 +182,9 @@ public class BeControl{
                     String digest = asset.getString("digest", ""); // "sha256:<hex>" - GitHub считает сам при загрузке ассета
                     updateUrl = assetUrl;
                     updateHashUrl = isReleaseDownloadUrl(sumsUrl) ? sumsUrl : null;
+                    Jval sigAsset = val.get("assets").asArray().find(v -> SIGNATURE_ASSET.equals(v.getString("name", "")));
+                    String sigUrl = sigAsset == null ? "" : sigAsset.getString("browser_download_url", "");
+                    updateSigUrl = isReleaseDownloadUrl(sigUrl) ? sigUrl : null;
                     updateSha256 = digest.startsWith("sha256:") && isHex64(digest.substring(7)) ? digest.substring(7).toLowerCase() : null;
                     updateStrict = requireCustomChannel;
                     updateAvailable = true;
@@ -237,6 +244,7 @@ public class BeControl{
                     String base = "https://github.com/" + repo + "/releases/download/" + newBuild + "/";
                     updateUrl = base + "Mindustry-custom-desktop.jar";
                     updateHashUrl = base + CHECKSUM_ASSET; // API (а с ним и digest) недоступен - остаётся только ассет с суммами
+                    updateSigUrl = base + SIGNATURE_ASSET;
                     updateSha256 = null;
                     updateStrict = requireCustomChannel;
                     updateAvailable = true;
@@ -476,6 +484,30 @@ public class BeControl{
         }else{
             Log.info("[updater] SHA-256 verified: @", actual);
         }
+        verifySignature(file);
+    }
+
+    /**
+     * Подпись релиза ({@link UpdateVerifier}): сверх SHA-256, потому что сумма лежит в том же релизе и подменяется вместе
+     * с jar. Включается, только когда вписан публичный ключ и канал строгий (custom-b*): ручные установки чужих релизов
+     * (Switch to v7 и т.п.) подписаны не нами. Нет подписи или она не сходится - исключение, обновление не ставится.
+     */
+    private void verifySignature(Fi file) throws IOException{
+        if(!updateStrict || !UpdateVerifier.configured()){
+            Log.info("[updater] release signatures are not enforced (@)", updateStrict ? "no release key configured" : "manual non-custom install");
+            return;
+        }
+        String url = updateSigUrl;
+        if(url == null) throw new IOException("the release publishes no signature (" + SIGNATURE_ASSET + " asset), refusing an unsigned build");
+        String text;
+        try{
+            text = fetchText(url);
+        }catch(IOException e){
+            throw new IOException("could not read " + SIGNATURE_ASSET + ": " + e.getMessage(), e);
+        }
+        if(text.length() > UpdateVerifier.maxSigSize) throw new IOException(SIGNATURE_ASSET + " is too large");
+        UpdateVerifier.verify(file, text);
+        Log.info("[updater] release signature verified");
     }
 
     public void actuallyDownload() {
