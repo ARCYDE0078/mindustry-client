@@ -140,10 +140,17 @@ public class Conduit extends LiquidBlock implements Autotiler{
     public void handlePlacementLine(Seq<BuildPlan> plans){
         if(bridgeReplacement == null) return;
 
+        //sonka: труба поперёк конвейеров - вместо моста-трубы лента перелетает над трубой своими мостами (PipeOverBelts)
+        var crossings = sonkaextras.PipeOverBelts.find(plans);
+        calculateLineBridges(plans, crossings);
+        if(!sonkaextras.PipeOverBelts.apply(plans)) calculateLineBridges(plans, null); //apply вернул линию как была - считаем по-ванильному
+    }
+
+    private void calculateLineBridges(Seq<BuildPlan> plans, @Nullable Boolf<BuildPlan> crossings){
         if(rotBridgeReplacement instanceof DirectionBridge duct){
-            Placement.calculateBridges(plans, duct, true, b -> b instanceof Conduit);
+            Placement.calculateBridges(plans, duct, true, b -> b instanceof Conduit, crossings);
         }else{
-            Placement.calculateBridges(plans, (ItemBridge)bridgeReplacement, true, b -> b instanceof Conduit);
+            Placement.calculateBridges(plans, (ItemBridge)bridgeReplacement, true, b -> b instanceof Conduit, crossings);
         }
     }
 

@@ -37,6 +37,7 @@ key:plastaniumcrossbridges
 key:hardscheme
 key:forceallowschematics
 key:sonka-bridgelinkfix
+key:sonka-linecrossings
 key:sonka-linerotate-configure
 key:placementfragmentsearch
 key:uselocalizedname

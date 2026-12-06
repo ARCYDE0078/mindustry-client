@@ -74,7 +74,7 @@ class DirectionBridgePlacer implements BridgePlacer{
 
 public class Placement{
     private static final Seq<BuildPlan> plans1 = new Seq<>();
-    private static final Seq<Point2> tmpPoints = new Seq<>(), tmpPoints2 = new Seq<>();
+    private static final Seq<Point2> tmpPoints = new Seq<>(), tmpPoints2 = new Seq<>(), tmpPoints3 = new Seq<>(), tmpPoints4 = new Seq<>();
     private static final NormalizeResult result = new NormalizeResult();
     private static final NormalizeDrawResult drawResult = new NormalizeDrawResult();
     private static final Bresenham2 bres = new Bresenham2();
@@ -567,10 +567,46 @@ public class Placement{
 
     /** Calculates optimal node placement for nodes with spacing. Used for bridges and power nodes. */
     public static void calculateNodes(Seq<Point2> points, Block block, int rotation, Boolf2<Point2, Point2> overlapper){
+        calculateNodes(points, block, rotation, overlapper, null);
+    }
+
+    /**
+     * То же, но промежуточные узлы не садятся на клетки, для которых {@code avoid} даёт true (первый и последний узлы остаются
+     * всегда). Если с этим ограничением цепочка рвётся (соседние узлы дальше дальности) хуже, чем без него - как в ванили.
+     */
+    public static void calculateNodes(Seq<Point2> points, Block block, int rotation, Boolf2<Point2, Point2> overlapper, @arc.util.Nullable Boolf<Point2> avoid){
+        if(avoid == null){
+            calculateNodesRaw(points, block, rotation, overlapper, null);
+            return;
+        }
+
+        var original = tmpPoints3;
+        original.set(points);
+        calculateNodesRaw(points, block, rotation, overlapper, avoid);
+        int broken = brokenLinks(points, overlapper);
+        if(broken == 0) return;
+
+        var strict = tmpPoints4;
+        strict.set(points);
+        points.set(original);
+        calculateNodesRaw(points, block, rotation, overlapper, null);
+        if(brokenLinks(points, overlapper) >= broken) points.set(strict); //без ограничения лучше не стало: оставляем обход
+    }
+
+    /** Сколько пар соседних узлов не достают друг до друга. */
+    private static int brokenLinks(Seq<Point2> nodes, Boolf2<Point2, Point2> overlapper){
+        int broken = 0;
+        for(int i = 1; i < nodes.size; i++){
+            if(!overlapper.get(nodes.get(i - 1), nodes.get(i))) broken++;
+        }
+        return broken;
+    }
+
+    private static void calculateNodesRaw(Seq<Point2> points, Block block, int rotation, Boolf2<Point2, Point2> overlapper, @arc.util.Nullable Boolf<Point2> avoid){
         var base = tmpPoints2;
         var result = tmpPoints.clear();
 
-        base.selectFrom(points, p -> p == points.first() || p == points.peek() || Build.validPlace(block, player.team(), p.x, p.y, rotation));
+        base.selectFrom(points, p -> p == points.first() || p == points.peek() || (Build.validPlace(block, player.team(), p.x, p.y, rotation) && (avoid == null || !avoid.get(p))));
         boolean addedLast = false;
 
         outer:
@@ -609,7 +645,7 @@ public class Placement{
         calculateBridges(plans, bridge, false, t -> false);
     }
 
-    private static void calculateBridges(Seq<BuildPlan> plans, BridgePlacer bridge, boolean hasJunction, Boolf<Block> avoid){
+    private static void calculateBridges(Seq<BuildPlan> plans, BridgePlacer bridge, boolean hasJunction, Boolf<Block> avoid, @arc.util.Nullable Boolf<BuildPlan> forcePlaceable){
         //common checks
         if(isSidePlace(plans) || plans.size == 0) return;
 
@@ -618,11 +654,12 @@ public class Placement{
             return;
         }
 
-        smartCalculateBridges(plans, bridge, hasJunction, avoid);
+        smartCalculateBridges(plans, bridge, hasJunction, avoid, forcePlaceable);
     }
 
-    private static void smartCalculateBridges(Seq<BuildPlan> plans, BridgePlacer bridge, boolean hasJunction, Boolf<Block> avoid){
+    private static void smartCalculateBridges(Seq<BuildPlan> plans, BridgePlacer bridge, boolean hasJunction, Boolf<Block> avoid, @arc.util.Nullable Boolf<BuildPlan> forcePlaceable){
         Boolf<BuildPlan> placeable = plan ->
+        (forcePlaceable != null && forcePlaceable.get(plan)) || //sonka: клетку освободят заранее (пересечение с лентой), мост поверх неё не нужен
         (plan.placeable(player.team()) || (plan.tile() != null && plan.tile().block() == plan.block && plan.tile().interactable(player.team()))) &&  //don't count the same block as inaccessible
         !(plan != plans.first() && plan.build() != null && plan.build().rotation != plan.rotation && avoid.get(plan.tile().block()));
 
@@ -726,11 +763,20 @@ public class Placement{
     }
 
     public static void calculateBridges(Seq<BuildPlan> plans, ItemBridge bridge, boolean hasJunction, Boolf<Block> avoid){
-        calculateBridges(plans, new ItemBridgePlacer(bridge), hasJunction, avoid);
+        calculateBridges(plans, new ItemBridgePlacer(bridge), hasJunction, avoid, null);
     }
 
     public static void calculateBridges(Seq<BuildPlan> plans, DirectionBridge bridge, boolean hasJunction, Boolf<Block> avoid){
-        calculateBridges(plans, new DirectionBridgePlacer(bridge), hasJunction, avoid);
+        calculateBridges(plans, new DirectionBridgePlacer(bridge), hasJunction, avoid, null);
+    }
+
+    /** То же, но планы, для которых forcePlaceable истинен, считаются свободными клетками (их освободят до постройки). */
+    public static void calculateBridges(Seq<BuildPlan> plans, ItemBridge bridge, boolean hasJunction, Boolf<Block> avoid, @arc.util.Nullable Boolf<BuildPlan> forcePlaceable){
+        calculateBridges(plans, new ItemBridgePlacer(bridge), hasJunction, avoid, forcePlaceable);
+    }
+
+    public static void calculateBridges(Seq<BuildPlan> plans, DirectionBridge bridge, boolean hasJunction, Boolf<Block> avoid, @arc.util.Nullable Boolf<BuildPlan> forcePlaceable){
+        calculateBridges(plans, new DirectionBridgePlacer(bridge), hasJunction, avoid, forcePlaceable);
     }
 
     private static float tileHeuristic(Tile tile, Tile other){

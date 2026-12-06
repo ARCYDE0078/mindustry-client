@@ -145,6 +145,8 @@ public final class ChainWarn{
             t.checkPref(BridgeLinkFix.key, true);
             //база данных: урон от падения юнитов и взрыв груза при гибели (DbDeathInfo, действует вживую)
             t.checkPref(DbDeathInfo.key, true);
+            //умные пересечения линий: конвейер x перекрёсток/план, мосты мимо лент, труба поверх конвейеров (LineCrossings, PipeOverBelts)
+            t.checkPref(LineCrossings.key, true);
             //СКМ по руде = лучший доступный бур (sonkaextras.BestDrillPick) - тумблер, чтобы можно было вернуть ваниль
             t.checkPref(BestDrillPick.settingKey, true);
             //клиент как «мозг» процессоров (procdriver) и курсор-мимик

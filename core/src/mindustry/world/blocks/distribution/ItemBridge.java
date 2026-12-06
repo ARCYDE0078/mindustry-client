@@ -219,7 +219,8 @@ public class ItemBridge extends Block{
     @Override
     public void changePlacementPath(Seq<Point2> points, int rotation){
         if(Core.input.shift()) return; // Bridge weaving is enabled when shift is held
-        Placement.calculateNodes(points, this, rotation, (point, other) -> Math.max(Math.abs(point.x - other.x), Math.abs(point.y - other.y)) <= range);
+        //sonka linecrossings: узлы не садятся на ленты поперёк линии (мост проходит над ними)
+        Placement.calculateNodes(points, this, rotation, (point, other) -> Math.max(Math.abs(point.x - other.x), Math.abs(point.y - other.y)) <= range, sonkaextras.LineCrossings.beltAvoidance(points));
     }
 
     public class ItemBridgeBuild extends Building{

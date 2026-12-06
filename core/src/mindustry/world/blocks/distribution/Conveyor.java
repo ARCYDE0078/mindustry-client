@@ -97,6 +97,8 @@ public class Conveyor extends Block implements Autotiler{
         boolean hasJuntionReplacement = junctionReplacement != null;
         if(bridgeReplacement instanceof DuctBridge bridge) Placement.calculateBridges(plans, bridge, hasJuntionReplacement, b -> b instanceof Duct || b instanceof Conveyor);
         if(bridgeReplacement instanceof ItemBridge bridge) Placement.calculateBridges(plans, bridge, hasJuntionReplacement, b -> b instanceof Conveyor);
+        //sonka linecrossings: на готовых/запланированных перекрёстках и инверт. сортировщиках линия не кладёт конвейер, а течёт сквозь них
+        sonkaextras.LineCrossings.keepCrossings(plans);
     }
 
     @Override
@@ -114,10 +116,10 @@ public class Conveyor extends Block implements Autotiler{
         if(junctionReplacement == null) return this;
 
         Boolf<Point2> cont = p -> plans.contains(o -> o.x == req.x + p.x && o.y == req.y + p.y && (req.block instanceof Conveyor || req.block instanceof Junction));
-        return cont.get(Geometry.d4(req.rotation)) &&
-            cont.get(Geometry.d4(req.rotation - 2)) &&
-            req.tile() != null &&
-            req.tile().block() instanceof Conveyor &&
+        if(!(cont.get(Geometry.d4(req.rotation)) && cont.get(Geometry.d4(req.rotation - 2)) && req.tile() != null)) return this;
+        //sonka linecrossings: поперёк конвейера в очереди/в стройке тоже перекрёсток, как поперёк готового
+        if(sonkaextras.LineCrossings.enabled()) return sonkaextras.LineCrossings.crossesConveyor(req) ? junctionReplacement : this;
+        return req.tile().block() instanceof Conveyor &&
             (player == null || player.team() == req.tile().build.team) &&
             Mathf.mod(req.tile().build.rotation - req.rotation, 2) == 1 ? junctionReplacement : this;
     }

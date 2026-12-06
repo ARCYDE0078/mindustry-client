@@ -325,6 +325,13 @@ public class BridgeToCoreFeature implements Feature{
      * sitting there exactly like an in-run turn boundary, so continuing a belt across multiple
      * separate drags never chains a 3rd instant-transfer tile onto whatever the previous drag
      * ended on.
+     * <p>
+     * A JUNCTION line (the line is all junction plans, not belts) ends with a plain sorter on its
+     * last tile whenever nothing is ahead of it - no block and no queued plan on the tile just past
+     * the end - so the cargo can be led sideways out of the line instead of dead-ending in the last
+     * junction. If the line runs into a block, that block takes the cargo and no end sorter is
+     * placed. The rule is the same in all four directions (a junction's {@code BuildPlan.rotation}
+     * is always 0, so the last plan copies the previous plan's rotation before the check).
      */
     void applyLinePattern(Seq<BuildPlan> run, Block conveyor){
         if(run.size == 0) return;
@@ -341,10 +348,31 @@ public class BridgeToCoreFeature implements Feature{
             p.rotation = dirToRotation(next.x - p.x, next.y - p.y);
         }
 
+        //линия перекрёстков (junction-build): у перекрёстка нет поворота, и BuildPlan через
+        //Block.planRotation() всегда обнуляет его в 0. Хвост линии из-за этого «смотрел на восток»:
+        //при движении вправо хвост совпадал с направлением (обычный блок), а вверх/вниз/влево
+        //считался поворотом и становился обычным сортировщиком - случайно и только в 3 сторонах из 4.
+        //Теперь хвосту явно выдаём направление линии (по предыдущему тайлу), а концевой сортировщик
+        //ставим осознанно - см. endSorter ниже
+        boolean junctionLine = conveyor == Blocks.junction;
+        if(junctionLine && run.size >= 2){
+            run.get(run.size - 1).rotation = run.get(run.size - 2).rotation;
+        }
+
+        //куда смотрит конец линии и что там уже стоит (план прошлого перетаскивания или построенное)
+        BuildPlan last0 = run.get(run.size - 1);
+        Block ahead = adjacentBlock(last0.x + DX[last0.rotation], last0.y + DY[last0.rotation]);
+        //конец линии перекрёстков, который ни во что не упирается, - обычный сортировщик: он отдаёт груз
+        //вбок, так линию можно вести дальше в сторону. Если впереди есть блок, оставляем сквозной
+        //перекрёсток/инв. сортировщик, чтобы груз шёл в этот блок, а не растекался вбок мимо него.
+        //Одиночный тайл (run.size == 1) - это просто «первый тайл», он остаётся перекрёстком.
+        boolean endSorter = junctionLine && run.size >= 2 && ahead == null;
+
         for(int i = 0; i < run.size; i++){
             BuildPlan p = run.get(i);
             int incomingDir = i == 0 ? -1 : run.get(i - 1).rotation;
-            p.block = (incomingDir != -1 && incomingDir != p.rotation) ? sorter : conveyor;
+            boolean corner = incomingDir != -1 && incomingDir != p.rotation;
+            p.block = (corner || (endSorter && i == run.size - 1)) ? sorter : conveyor;
         }
 
         //lead-ins: an inverted sorter right before each corner - except before a double corner (see
@@ -363,7 +391,7 @@ public class BridgeToCoreFeature implements Feature{
         //drag's plan, still queued, or an already-built structure) - null if that tile is empty
         BuildPlan first = run.get(0), last = run.get(run.size - 1);
         Block beforeRun = adjacentBlock(first.x - DX[first.rotation], first.y - DY[first.rotation]);
-        Block afterRun = adjacentBlock(last.x + DX[last.rotation], last.y + DY[last.rotation]);
+        Block afterRun = ahead; //тот же тайл, что мы уже смотрели выше (rotation хвоста с тех пор не менялся)
         boolean externalLeftBounded = beforeRun == sorter || beforeRun == invertedSorter;
         boolean externalRightBounded = afterRun == sorter || afterRun == invertedSorter;
 

@@ -64,6 +64,20 @@ public class PlastaniumCrossings{
         return Core.settings.getBool("plastaniumcrossbridges", true);
     }
 
+    /**
+     * Для других линий (труба поверх конвейеров, {@code sonkaextras.PipeOverBelts}): начать новый набор сгенерированных планов.
+     * Те же правила подтверждённой линии - см. {@link #flushed}: мост без авто-связи, снос с отложенным планом.
+     */
+    public static void beginGenerated(){
+        generated.clear();
+        nodeTargets.clear();
+    }
+
+    /** Помечает план моста, созданный чужой линией: при подтверждении он не линкуется к последнему мосту. */
+    public static void markGenerated(BuildPlan plan){
+        generated.add(plan);
+    }
+
     /** Called from {@link StackConveyor#handlePlacementLine}: adds bridge plans for every crossed line. */
     public static void handleLine(Seq<BuildPlan> plans){
         generated.clear();

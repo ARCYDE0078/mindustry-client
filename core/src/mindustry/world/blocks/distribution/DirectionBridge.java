@@ -88,7 +88,8 @@ public class DirectionBridge extends Block{
 
     @Override
     public void changePlacementPath(Seq<Point2> points, int rotation){
-        Placement.calculateNodes(points, this, rotation, (point, other) -> Math.max(Math.abs(point.x - other.x), Math.abs(point.y - other.y)) <= range);
+        //sonka linecrossings: узлы не садятся на ленты поперёк линии (мост проходит над ними)
+        Placement.calculateNodes(points, this, rotation, (point, other) -> Math.max(Math.abs(point.x - other.x), Math.abs(point.y - other.y)) <= range, sonkaextras.LineCrossings.beltAvoidance(points));
     }
 
     public void drawPlace(int x, int y, int rotation, boolean valid, boolean line){
