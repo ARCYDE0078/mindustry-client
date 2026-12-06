@@ -173,6 +173,9 @@ public final class ChainWarn{
             //неподвижная линия пути волны и живой HP волны (sonkaextras.fd.WavePath / WaveHealth)
             t.checkPref(sonkaextras.fd.WavePath.key, true);
             t.checkPref(sonkaextras.fd.WaveHealth.key, true);
+            //прогноз следующей волны (sonkaextras.fd.WaveForecast): тумблер ещё и в ряду режимов HUD; предупреждение пишет в чат - по умолчанию выключено
+            t.checkPref(sonkaextras.fd.WaveForecast.key, false);
+            t.checkPref(sonkaextras.fd.WaveForecast.warnKey, false);
             //клиент как «мозг» процессоров (procdriver) и курсор-мимик
             t.checkPref(sonkaextras.procdriver.ProcDriver.enabledKey, true);
             t.checkPref(CursorMimic.enabledKey, false);

@@ -148,6 +148,8 @@ key:sonka-procstatus
 key:sonka-logiceditor
 key:sonka-wavepath
 key:sonka-wavehp
+key:sonka-waveforecast
+key:sonka-waveforecast-warn
 key:eui-TrackPlayerCursor
 key:eui-playerCursorStyle
 key:eui-ShowOwnCursor

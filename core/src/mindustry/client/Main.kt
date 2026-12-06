@@ -161,6 +161,8 @@ object Main : ApplicationListener {
         // sonka: неподвижная линия пути волны и живой HP волны слева сверху (sonkaextras.fd.WavePath / WaveHealth)
         sonkaextras.fd.WavePath.init()
         sonkaextras.fd.WaveHealth.init()
+        // sonka: прогноз следующей волны - выдержит ли оборона (sonkaextras.fd.WaveForecast), по умолчанию выключен
+        sonkaextras.fd.WaveForecast.init()
 
         // sonka: «что нового» после обновления - заметки релизов custom-b(M..N] с GitHub
         // (sonkaextras.WhatsNew, правила показа в его javadoc); тоже только вешает слушатель
