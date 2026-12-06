@@ -152,6 +152,13 @@ public final class ChainWarn{
             //подсветка процессоров под курсором и статус процессоров на карте (sonkaextras.fd, порт из клиента fk4b)
             t.checkPref(sonkaextras.fd.ProcessorUse.key, true);
             t.checkPref(sonkaextras.fd.ProcessorStatus.key, true);
+            //радар угроз: стрелки по краю на группы врагов, кольца на атакованных постройках, оповещения в чат
+            t.checkPref(sonkaextras.fd.ThreatRadar.key, true);
+            t.checkPref(sonkaextras.fd.ThreatRadar.alertKey, true);
+            t.checkPref(sonkaextras.fd.ThreatRadar.attackChatKey, true);
+            t.checkPref(sonkaextras.fd.ThreatRadar.soundKey, true);
+            t.sliderPref(sonkaextras.fd.ThreatRadar.rangeKey, sonkaextras.fd.ThreatRadar.DEF_RANGE, 10, 150, 5, v -> v + " " + Core.bundle.get("client.sonka.antisplash.tiles"));
+            t.sliderPref(sonkaextras.fd.ThreatRadar.minCountKey, sonkaextras.fd.ThreatRadar.DEF_MIN_COUNT, 1, 20, 1, v -> String.valueOf(v));
             //клиент как «мозг» процессоров (procdriver) и курсор-мимик
             t.checkPref(sonkaextras.procdriver.ProcDriver.enabledKey, true);
             t.checkPref(CursorMimic.enabledKey, false);

@@ -217,6 +217,7 @@ sec:antigrief
 key:coredeathalarm*
 key:approachenabled
 key:sonka-chain-warn*
+key:sonka-threatradar*
 key:eui-ShowAlerts
 key:eui-ShowAlertsBottom
 hdr:qolc-track-header
