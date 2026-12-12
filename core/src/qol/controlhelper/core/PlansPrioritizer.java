@@ -12,7 +12,10 @@ import mindustry.entities.Units;
 import mindustry.entities.units.BuildPlan;
 import mindustry.game.EventType;
 import mindustry.gen.Building;
+import mindustry.gen.Unit;
 import mindustry.world.Block;
+import mindustry.world.Build;
+import mindustry.world.Tile;
 import mindustry.world.blocks.ConstructBlock.ConstructBuild;
 import mindustry.world.blocks.defense.turrets.LiquidTurret;
 import mindustry.world.blocks.defense.turrets.Turret;
@@ -35,6 +38,8 @@ public class PlansPrioritizer{
      * перестраивается после removeAll, так что всегда консистентен. prioritize - буфер вместо
      * new Seq каждый кадр */
     private final ObjectSet<BuildPlan> prioritizedSet = new ObjectSet<>();
+    /** Текущая очередь игрока множеством - чтобы забывать ушедшие из неё планы за O(n), а не O(n²). */
+    private final ObjectSet<BuildPlan> queueSet = new ObjectSet<>();
     private final Seq<BuildPlan> prioritizeTmp = new Seq<>();
 
     final BooleanSupplier masterEnabled;
@@ -53,49 +58,82 @@ public class PlansPrioritizer{
             //indefinitely. See QueueCoordination.
             if(QueueCoordination.forceBuildPending) return;
 
-            prioritizedPlans.removeAll(plan -> plan == null || plan.build() != null && !(plan.build() instanceof ConstructBuild) || plan.block == Blocks.air);
+            prioritizeByFilters(player.unit().plans);
+        });
+    }
 
-            prioritizedSet.clear();
-            for(int i = 0; i < prioritizedPlans.size; i++) prioritizedSet.add(prioritizedPlans.get(i));
+    void prioritizeByFilters(Queue<BuildPlan> plans){
+        //забываем планы, которых больше нет в очереди (построены, отменены, сняты). Раньше забывали по «на клетке
+        //стоит готовое здание», но у плана ЗАМЕНЫ (апгрейд конвейера в титановый, схема поверх построек) оно там с
+        //самого начала: такой план забывался каждый кадр и каждый кадр заново прыгал вперёд, а BuilderComp, если
+        //его не построить (далеко / нет ресурса), уводил его назад - первый план скакал каждый кадр (баг 2026-12-11)
+        queueSet.clear();
+        for(BuildPlan plan : plans) queueSet.add(plan);
+        prioritizedPlans.removeAll(plan -> !queueSet.contains(plan));
 
-            Seq<BuildPlan> prioritize = prioritizeTmp;
+        prioritizedSet.clear();
+        for(int i = 0; i < prioritizedPlans.size; i++) prioritizedSet.add(prioritizedPlans.get(i));
+
+        Seq<BuildPlan> prioritize = prioritizeTmp;
+        prioritize.clear();
+        outer:
+        for(BuildPlan plan : plans){
+            if(prioritizedSet.contains(plan)) continue;
+            for(PriorityFilter filter : filters){
+                if(!filter.ShouldPreoritize(plan)) continue;
+                prioritize.add(plan);
+                prioritizedPlans.add(plan);
+                prioritizedSet.add(plan); //зеркалим и внутри кадра - как старый contains по живому Seq
+                continue outer;
+            }
+        }
+        for(BuildPlan plan : prioritize){
+            plans.remove(plan);
+            plans.addFirst(plan);
+        }
+
+        //силовые узлы всегда первыми, даже если их поставили в очередь позже другой схемы: без узлов схема
+        //строится обесточенной, а ждать её до конца ради пары узлов незачем. Двигаем только узлы, стоящие
+        //ПОСЛЕ первого не-узла, и только те, что движок построит ПРЯМО СЕЙЧАС (см. buildableNow): узел, который
+        //не построить (далеко / не хватает ресурса / место занято), BuilderComp каждый кадр уводит в конец очереди,
+        //а мы раньше каждый кадр возвращали его вперёд (ещё и задом наперёд) - первый план скакал каждый кадр:
+        //юнит дёргался, а помощники с командой «помогать» копировали неисполнимый план и стояли (баг 2026-12-11)
+        if(SafeSettings.getBool("prioritizePowerNodes", true)){
             prioritize.clear();
-            Queue<BuildPlan> plans = player.unit().plans;
-            outer:
+            Unit unit = player.unit();
+            Building core = unit.core();
+            boolean seenOther = false;
             for(BuildPlan plan : plans){
-                if(prioritizedSet.contains(plan)) continue;
-                for(PriorityFilter filter : filters){
-                    if(!filter.ShouldPreoritize(plan)) continue;
-                    prioritize.add(plan);
-                    prioritizedPlans.add(plan);
-                    prioritizedSet.add(plan); //зеркалим и внутри кадра - как старый contains по живому Seq
-                    continue outer;
+                if(isPowerNodePlan(plan)){
+                    if(seenOther && buildableNow(unit, plan, core)) prioritize.add(plan);
+                }else{
+                    seenOther = true;
                 }
             }
-            for(BuildPlan plan : prioritize){
+            //с конца, чтобы узлы встали вперёд в том же порядке, в каком стояли
+            for(int i = prioritize.size - 1; i >= 0; i--){
+                BuildPlan plan = prioritize.get(i);
                 plans.remove(plan);
                 plans.addFirst(plan);
             }
+        }
+    }
 
-            //силовые узлы всегда первыми, даже если их поставили в очередь позже другой схемы: без узлов схема
-            //строится обесточенной, а ждать её до конца ради пары узлов незачем. Двигаем только узлы, стоящие
-            //ПОСЛЕ первого не-узла, поэтому после одного прохода очередь больше не меняется (нет дёрганья каждый кадр)
-            if(SafeSettings.getBool("prioritizePowerNodes", true)){
-                prioritize.clear();
-                boolean seenOther = false;
-                for(BuildPlan plan : plans){
-                    if(isPowerNodePlan(plan)){
-                        if(seenOther) prioritize.add(plan);
-                    }else{
-                        seenOther = true;
-                    }
-                }
-                for(BuildPlan plan : prioritize){
-                    plans.remove(plan);
-                    plans.addFirst(plan);
-                }
-            }
-        });
+    /**
+     * Построит ли BuilderComp этот план, окажись он первым: те же проверки, по которым движок уводит план в конец
+     * очереди (updateBuildLogic) - в радиусе стройки, ресурсов хватает (shouldSkip, он же учитывает stuck от нехватки),
+     * место не занято (stuck от validPlaceCoreRange/validPlaceUnit - перепроверяем только у застрявших, там запрос юнитов).
+     */
+    static boolean buildableNow(Unit unit, BuildPlan plan, Building core){
+        float range = state.rules.infiniteResources ? Float.MAX_VALUE : unit.type.buildRange;
+        if(plan.dst2(unit) > range * range) return false;
+        if(unit.shouldSkip(plan, core)) return false;
+        if(plan.stuck){
+            Tile tile = plan.tile();
+            if(tile == null) return false;
+            if(!(tile.build instanceof ConstructBuild) && (!Build.validPlaceCoreRange(plan.block, unit.team, plan.x, plan.y) || !Build.validPlaceUnit(plan.block, plan.x, plan.y))) return false;
+        }
+        return true;
     }
 
     /** Достраиваемый узел питания (обычный, мощный, лазерный Эрекира); план сноса и уже построенные - нет. */
