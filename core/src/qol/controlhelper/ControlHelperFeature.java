@@ -116,6 +116,7 @@ public class ControlHelperFeature implements Feature{
         table.checkPref("plansSaver", true);
         table.checkPref("prioritizePlans", true);
         table.checkPref("prioritizePowerNodes", true);
+        table.checkPref(PlansPrioritizer.BREAK_FIRST_KEY, true);
         table.checkPref(BlockPriorities.ENABLED_KEY, true);
         table.pref(new ButtonSetting("qol-plan-priorities-configure", BlockPrioritiesDialog::open));
         table.checkPref("handMiner", true);

@@ -55,6 +55,7 @@ key:dropOneTileMechDrills
 key:plansSaver
 key:prioritizePlans
 key:prioritizePowerNodes
+key:planBreakFirst
 key:planBlockPriorities
 key:qol-plan-priorities-configure
 key:highlightDisconnectedPower

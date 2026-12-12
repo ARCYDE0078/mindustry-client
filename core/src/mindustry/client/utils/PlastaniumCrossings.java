@@ -549,6 +549,13 @@ public class PlastaniumCrossings{
         return consumed;
     }
 
+    /** Whether the building on this tile is being removed by a line rebuild that still waits to put its conveyor there. */
+    public static boolean waitsFor(int x, int y){
+        if(pending.isEmpty()) return false;
+        Building build = world.build(x, y);
+        return build != null && pending.contains(p -> world.build(p.x, p.y) == build);
+    }
+
     /** Called when a bridge is placed: true if it must keep only the link from its plan. */
     public static boolean skipAutoLink(Tile tile){
         return noAutoLink.remove(tile.pos());

@@ -4,6 +4,7 @@ import arc.*;
 import arc.math.*;
 import arc.util.*;
 import mindustry.ai.types.*;
+import mindustry.client.utils.*;
 import mindustry.content.*;
 import mindustry.core.GameState.*;
 import mindustry.entities.units.*;
@@ -78,6 +79,7 @@ public class PlansPrioritizerTest{
         Core.settings.put("prioritizePlans", true);
         Core.settings.put("prioritizePowerNodes", true);
         Core.settings.put(BlockPriorities.ENABLED_KEY, true);
+        Core.settings.put(PlansPrioritizer.BREAK_FIRST_KEY, true);
         BlockPriorities.resetAll();
     }
 
@@ -368,10 +370,11 @@ public class PlansPrioritizerTest{
         assertTrue(s.firstChanges <= 2, "первый план скачет: " + s.firstChanges);
     }
 
-    /** Снос приоритет не трогает: план сноса перекрёстка (приоритет 1) не обгоняет обычные стены. */
+    /** Без «снос вперёд» приоритет блока снос не трогает: снос перекрёстка (приоритет 1) не обгоняет обычные стены. */
     @Test
     void breakingPlansIgnorePriority(){
         onlyBlockPriorities();
+        Core.settings.put(PlansPrioritizer.BREAK_FIRST_KEY, false);
         BlockPriorities.set(Blocks.junction, 1);
         world.tile(32, 36).setBlock(Blocks.junction, Team.sharded, 0);
         for(int x = 30; x < 34; x++) builder.plans.addLast(new BuildPlan(x, 33, 0, Blocks.copperWall));
@@ -379,5 +382,112 @@ public class PlansPrioritizerTest{
         state.rules.buildSpeedMultiplier = 0.001f;
         run(null, false);
         assertFalse(builder.buildPlan().breaking, "снос с приоритетом блока 1 обогнал стены");
+    }
+
+    // ───────────── снос вперёд стройки (planBreakFirst) ─────────────
+
+    /** Медная стена на клетке и план её сноса в конце очереди. */
+    BuildPlan demolish(int x, int y){
+        world.tile(x, y).setBlock(Blocks.copperWall, Team.sharded, 0);
+        BuildPlan plan = new BuildPlan(x, y);
+        builder.plans.addLast(plan);
+        return plan;
+    }
+
+    /** Снос, поставленный после стройки, встаёт вперёд в том же порядке. Всё включено. */
+    @Test
+    void demolishGoesFirstInOrder(){
+        queueConveyors();
+        BuildPlan first = demolish(30, 36), second = demolish(32, 36);
+        state.rules.buildSpeedMultiplier = 0.001f;
+        Stats s = run(null, false);
+        assertSame(first, builder.plans.get(0), "снос не впереди");
+        assertSame(second, builder.plans.get(1), "порядок сноса нарушен");
+        assertEquals(6, builder.plans.size);
+        assertTrue(s.firstChanges <= 2, "первый план скачет: " + s.firstChanges);
+        assertTrue(s.rotationFlips <= 1, "юнит дёргается: " + s.rotationFlips);
+    }
+
+    /** Пока не снесено всё, стройка не начинается (снос поднимают разом, а не по одному). */
+    @Test
+    void allDemolishedBeforeBuildingStarts(){
+        queueConveyors();
+        for(int x = 30; x < 36; x += 2) demolish(x, 36);
+        Events.fire(Trigger.update);
+        int frame = 0;
+        for(; frame < 2000 && (world.build(30, 36) != null || world.build(32, 36) != null || world.build(34, 36) != null); frame++){
+            Time.update();
+            builder.update();
+            if(world.build(30, 36) != null || world.build(32, 36) != null || world.build(34, 36) != null){
+                for(int x = 30; x < 34; x++) assertNull(world.build(x, 33), "конвейер начат до конца сноса, кадр " + frame);
+            }
+            Events.fire(Trigger.update);
+        }
+        assertTrue(frame < 2000, "не снесли");
+    }
+
+    /** Снос вне радиуса ждёт на месте, очередь не скачет, помощник строит. */
+    @Test
+    void farDemolishDoesNotFlip(){
+        queueConveyors();
+        demolish(30, 72);
+        Unit h = helper();
+        state.rules.buildSpeedMultiplier = 0.001f;
+        Stats s = run(h, false);
+        assertFalse(builder.buildPlan().breaking, "далёкий снос впереди");
+        assertTrue(s.firstChanges <= 2, "первый план скачет: " + s.firstChanges);
+        assertTrue(s.helperBuilding > frames / 2, "помощник стоит - строил " + s.helperBuilding + " из " + frames);
+    }
+
+    /** Снос впереди и узлов, и приоритета 1, и они не меняются местами каждый кадр. */
+    @Test
+    void demolishBeatsNodesAndPriorities(){
+        BlockPriorities.set(Blocks.junction, 1);
+        builder.core().items.add(Items.lead, 3000);
+        queueConveyors();
+        for(int x = 30; x < 34; x++) builder.plans.addLast(new BuildPlan(x, 38, 0, Blocks.junction));
+        for(int x = 30; x < 36; x += 2) builder.plans.addLast(new BuildPlan(x, 26, 0, Blocks.powerNode));
+        BuildPlan breaking = demolish(30, 36);
+        state.rules.buildSpeedMultiplier = 0.001f;
+        Stats s = run(null, false);
+        assertSame(breaking, builder.buildPlan(), "впереди не снос");
+        assertTrue(isNode(builder.plans.get(1)), "за сносом не узел");
+        assertTrue(s.firstChanges <= 2, "первый план скачет: " + s.firstChanges);
+    }
+
+    /** Выключенная настройка - очередь как была. */
+    @Test
+    void demolishFirstCanBeTurnedOff(){
+        onlyBlockPriorities();
+        Core.settings.put(PlansPrioritizer.BREAK_FIRST_KEY, false);
+        queueConveyors();
+        demolish(30, 36);
+        state.rules.buildSpeedMultiplier = 0.001f;
+        run(null, false);
+        assertFalse(builder.buildPlan().breaking);
+    }
+
+    /** Перенос узла из-под линии: старый узел сносится после постройки нового, «снос вперёд» этот порядок не ломает. */
+    @Test
+    void lineRebuildDemolishKeepsItsPlace() throws Exception{
+        builder.core().items.add(Items.lead, 3000);
+        world.tile(32, 36).setBlock(Blocks.powerNode, Team.sharded, 0);
+        //ровно то, что делает flushPlans для плана переноса: снос с отложенным конвейером в config
+        BuildPlan marker = new BuildPlan(32, 36);
+        marker.config = new BuildPlan(32, 36, 0, Blocks.conveyor);
+        PlastaniumCrossings.flushed(marker);
+        try{
+            builder.plans.addLast(new BuildPlan(32, 36));
+            builder.plans.addLast(new BuildPlan(32, 38, 0, Blocks.powerNode));
+            state.rules.buildSpeedMultiplier = 0.001f;
+            Stats s = run(null, false);
+            assertFalse(builder.buildPlan().breaking, "старый узел сносится раньше нового");
+            assertTrue(isNode(builder.buildPlan()), "впереди не новый узел");
+            assertTrue(s.firstChanges <= 2, "первый план скачет: " + s.firstChanges);
+        }finally{
+            var pending = PlastaniumCrossings.class.getDeclaredField("pending");
+            pending.setAccessible(true);
+            ((arc.struct.Seq<?>)pending.get(null)).clear();
+        }
     }
 }

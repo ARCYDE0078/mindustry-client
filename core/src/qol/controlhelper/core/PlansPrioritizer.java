@@ -6,6 +6,7 @@ import arc.math.geom.Vec2;
 import arc.struct.ObjectSet;
 import arc.struct.Queue;
 import arc.struct.Seq;
+import mindustry.client.utils.PlastaniumCrossings;
 import mindustry.content.Blocks;
 import mindustry.entities.Fires;
 import mindustry.entities.Units;
@@ -32,6 +33,9 @@ import static mindustry.Vars.world;
 
 /** Reorders the build queue so turrets near enemies and liquid chains feeding a fire-fighting turret jump to the front. */
 public class PlansPrioritizer{
+    /** Настройка «снос вперёд стройки» ({@link #moveBreaksFirst}). */
+    public static final String BREAK_FIRST_KEY = "planBreakFirst";
+
     public Seq<PriorityFilter> filters = new Seq<>();
     public Seq<BuildPlan> prioritizedPlans = new Seq<>();
     /* перф: set-зеркало prioritizedPlans (Seq.contains в цикле по очереди давал O(n²) на кадр);
@@ -41,6 +45,7 @@ public class PlansPrioritizer{
     /** Текущая очередь игрока множеством - чтобы забывать ушедшие из неё планы за O(n), а не O(n²). */
     private final ObjectSet<BuildPlan> queueSet = new ObjectSet<>();
     private final Seq<BuildPlan> prioritizeTmp = new Seq<>();
+    private final Seq<BuildPlan> restTmp = new Seq<>();
 
     final BooleanSupplier masterEnabled;
 
@@ -54,7 +59,8 @@ public class PlansPrioritizer{
             if(!masterEnabled.getAsBoolean() || !state.isGame() || player == null || player.unit() == null) return;
             boolean prioritizeOn = IsEnabled();
             boolean blockPriorities = BlockPriorities.active();
-            if(!prioritizeOn && !blockPriorities) return;
+            boolean breakFirst = SafeSettings.getBool(BREAK_FIRST_KEY, true);
+            if(!prioritizeOn && !blockPriorities && !breakFirst) return;
             //Force Build Schematic queues a run of demolish plans, then waits for those exact tiles to
             //clear before queuing the schematic itself - reordering the queue out from under it here
             //could push something else ahead of the still-pending demolish plans and delay that wait
@@ -62,14 +68,16 @@ public class PlansPrioritizer{
             if(QueueCoordination.forceBuildPending) return;
 
             Queue<BuildPlan> plans = player.unit().plans;
-            if(prioritizeOn) prioritizeByFilters(plans);
-            //приоритеты блоков - последним шагом: узлы (если включены «первыми») для него важнее любого блока, так что
+            if(prioritizeOn) prioritizeByFilters(plans, breakFirst);
+            //приоритеты блоков - после узлов: узлы (если включены «первыми») для него важнее любого блока, так что
             //шаг узлов выше и этот друг друга не перебивают
-            if(blockPriorities) promoteByBlockPriority(plans, prioritizeOn && SafeSettings.getBool("prioritizePowerNodes", true));
+            if(blockPriorities) promoteByBlockPriority(plans, prioritizeOn && SafeSettings.getBool("prioritizePowerNodes", true), breakFirst);
+            //снос - последним: он впереди всего, что переставили шаги выше
+            if(breakFirst) moveBreaksFirst(plans);
         });
     }
 
-    void prioritizeByFilters(Queue<BuildPlan> plans){
+    void prioritizeByFilters(Queue<BuildPlan> plans, boolean breakFirst){
         //забываем планы, которых больше нет в очереди (построены, отменены, сняты). Раньше забывали по «на клетке
         //стоит готовое здание», но у плана ЗАМЕНЫ (апгрейд конвейера в титановый, схема поверх построек) оно там с
         //самого начала: такой план забывался каждый кадр и каждый кадр заново прыгал вперёд, а BuilderComp, если
@@ -113,7 +121,8 @@ public class PlansPrioritizer{
             for(BuildPlan plan : plans){
                 if(isPowerNodePlan(plan)){
                     if(seenOther && buildableNow(unit, plan, core)) prioritize.add(plan);
-                }else{
+                }else if(!(breakFirst && goesFirst(plan))){
+                    //снос, который всё равно уйдёт вперёд, не в счёт: иначе узлы и снос каждый кадр менялись бы местами
                     seenOther = true;
                 }
             }
@@ -133,15 +142,15 @@ public class PlansPrioritizer{
      * уводит назад, и вернуть их вперёд значило бы снова дёргать первый план каждый кадр (баг 2026-12-11). Когда первый
      * построен или стал неисполнимым, следующим кадром встаёт следующий по важности.
      */
-    static void promoteByBlockPriority(Queue<BuildPlan> plans, boolean nodesFirst){
+    static void promoteByBlockPriority(Queue<BuildPlan> plans, boolean nodesFirst, boolean breakFirst){
         if(plans.size < 2) return;
         Unit unit = player.unit();
         Building core = unit.core();
-        int bestRank = rank(plans.first(), nodesFirst), bestIndex = -1;
+        int bestRank = rank(plans.first(), nodesFirst, breakFirst), bestIndex = -1;
         int floor = nodesFirst ? 0 : BlockPriorities.HIGHEST;
         for(int i = 1; i < plans.size && bestRank > floor; i++){
             BuildPlan plan = plans.get(i);
-            int r = rank(plan, nodesFirst);
+            int r = rank(plan, nodesFirst, breakFirst);
             if(r >= bestRank || !buildableNow(unit, plan, core)) continue;
             bestRank = r;
             bestIndex = i;
@@ -149,11 +158,51 @@ public class PlansPrioritizer{
         if(bestIndex > 0) plans.addFirst(plans.removeIndex(bestIndex));
     }
 
-    /** Меньше - важнее. Снос и неизвестное - «как обычно»; узлы при «силовые узлы первыми» - важнее любого блока. */
-    static int rank(BuildPlan plan, boolean nodesFirst){
+    /** Меньше - важнее. Снос при «снос вперёд» - важнее всего; узлы при «силовые узлы первыми» - важнее любого блока. */
+    static int rank(BuildPlan plan, boolean nodesFirst, boolean breakFirst){
+        if(breakFirst && plan != null && goesFirst(plan)) return -1;
         if(plan == null || plan.breaking || plan.block == null) return BlockPriorities.NORMAL;
         if(nodesFirst && isPowerNodePlan(plan)) return 0;
         return BlockPriorities.get(plan.block);
+    }
+
+    /**
+     * Все планы сноса, которые движок может выполнить прямо сейчас, - в начало очереди, в прежнем порядке. Разом, а не по
+     * одному: BuilderComp ходит раньше нас, и после каждого снесённого блока успевал бы начать стройку, пока следующий
+     * снос не подняли. Далёкий снос ждёт на месте (иначе первый план снова скакал бы каждый кадр, баг 2026-12-11).
+     */
+    void moveBreaksFirst(Queue<BuildPlan> plans){
+        if(plans.size < 2) return;
+        Unit unit = player.unit();
+        Building core = unit.core();
+        boolean seenOther = false, move = false;
+        for(BuildPlan plan : plans){
+            if(!goesFirst(plan)){
+                seenOther = true;
+            }else if(seenOther && buildableNow(unit, plan, core)){
+                move = true;
+                break;
+            }
+        }
+        if(!move) return;
+
+        Seq<BuildPlan> front = prioritizeTmp, rest = restTmp;
+        front.clear();
+        rest.clear();
+        for(int i = plans.size; i > 0; i--){
+            BuildPlan plan = plans.removeFirst();
+            (goesFirst(plan) && buildableNow(unit, plan, core) ? front : rest).add(plan);
+        }
+        for(BuildPlan plan : front) plans.addLast(plan);
+        for(BuildPlan plan : rest) plans.addLast(plan);
+    }
+
+    /**
+     * Снос, который надо пустить вперёд. Снос старого блока при перестройке линии (узел из-под конвейера, замена трубы) -
+     * часть самой стройки и порядка не меняет: сначала должен встать новый узел, иначе сеть порвётся.
+     */
+    static boolean goesFirst(BuildPlan plan){
+        return plan.breaking && !PlastaniumCrossings.waitsFor(plan.x, plan.y);
     }
 
     /**
