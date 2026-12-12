@@ -5,6 +5,7 @@ import qol.controlhelper.core.DisconnectedPowerHighlighter;
 import qol.controlhelper.core.DrillsValidator;
 import qol.controlhelper.core.ExtinguishedRebuilder;
 import qol.controlhelper.core.HandMiner;
+import qol.controlhelper.core.BlockPriorities;
 import qol.controlhelper.core.PlansPrioritizer;
 import qol.controlhelper.core.PlansSaver;
 import qol.controlhelper.core.PowerBridgeBuilder;
@@ -14,7 +15,9 @@ import qol.controlhelper.core.UnitSplitter;
 import qol.controlhelper.core.buildingsdepowerer.FactoriesDepowerer;
 import qol.controlhelper.core.buildingsdepowerer.ProducersDepowerer;
 import qol.controlhelper.core.requestexecutor.RequestExecutor;
+import qol.controlhelper.ui.BlockPrioritiesDialog;
 import qol.controlhelper.ui.ControlHelperWindow;
+import qol.core.ButtonSetting;
 import qol.core.Feature;
 import qol.ui.QolWindow;
 
@@ -113,6 +116,8 @@ public class ControlHelperFeature implements Feature{
         table.checkPref("plansSaver", true);
         table.checkPref("prioritizePlans", true);
         table.checkPref("prioritizePowerNodes", true);
+        table.checkPref(BlockPriorities.ENABLED_KEY, true);
+        table.pref(new ButtonSetting("qol-plan-priorities-configure", BlockPrioritiesDialog::open));
         table.checkPref("handMiner", true);
         table.checkPref("ignoreSupportUnits", true);
         table.checkPref("highlightDisconnectedPower", false);

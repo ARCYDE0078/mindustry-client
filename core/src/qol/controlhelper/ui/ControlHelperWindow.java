@@ -96,6 +96,7 @@ public class ControlHelperWindow extends QolWindow{
             () -> Core.settings.getBool("qol-assist-share-enabled", true),
             v -> Core.settings.put("qol-assist-share-enabled", v));
         addActionButton(cont, UnitTypes.poly.uiIcon, "@control-helper-poly-split", this::dispatchPolySplit);
+        addActionButton(cont, Icon.hammer.getRegion(), "@control-helper-plan-priorities", BlockPrioritiesDialog::open);
         cont.row();
         addToggleButton(cont, Items.copper.uiIcon, "@control-helper-automine",
             () -> Core.settings.getBool("automineonpause"),

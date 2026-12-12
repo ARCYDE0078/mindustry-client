@@ -47,6 +47,7 @@ public class PlansPrioritizerTest{
     @AfterAll
     public static void off(){
         active = false;
+        BlockPriorities.resetAll();
     }
 
     @BeforeEach
@@ -76,6 +77,8 @@ public class PlansPrioritizerTest{
         active = true;
         Core.settings.put("prioritizePlans", true);
         Core.settings.put("prioritizePowerNodes", true);
+        Core.settings.put(BlockPriorities.ENABLED_KEY, true);
+        BlockPriorities.resetAll();
     }
 
     @AfterEach
@@ -259,5 +262,122 @@ public class PlansPrioritizerTest{
         Log.info("[PlansPrioritizerTest] baseline: first changes=@, flips=@, helper=@", s.firstChanges, s.rotationFlips, s.helperBuilding);
         assertTrue(s.firstChanges <= 2);
         assertTrue(s.helperBuilding > frames / 2);
+    }
+
+    // ───────────── приоритеты блоков 1..5 (BlockPriorities) ─────────────
+
+    /** Чистая семантика приоритетов: старый приоритизатор выключен, чтобы новые планы не прыгали вперёд сами по себе. */
+    void onlyBlockPriorities(){
+        Core.settings.put("prioritizePlans", false);
+    }
+
+    void queueConveyors(){
+        for(int x = 30; x < 34; x++) builder.plans.addLast(new BuildPlan(x, 33, 0, Blocks.conveyor));
+    }
+
+    /** Приоритет 1 по карману и в радиусе - встаёт вперёд; из двух равных - тот, что раньше в очереди; и так и стоит. */
+    @Test
+    void highPriorityGoesFirstInQueueOrder(){
+        onlyBlockPriorities();
+        BlockPriorities.set(Blocks.junction, 1);
+        queueConveyors();
+        BuildPlan j1 = new BuildPlan(30, 36, 0, Blocks.junction), j2 = new BuildPlan(32, 36, 0, Blocks.junction);
+        builder.plans.addLast(j1);
+        builder.plans.addLast(j2);
+        state.rules.buildSpeedMultiplier = 0.001f;
+        Stats s = run(null, false);
+        Log.info("[PlansPrioritizerTest] prio 1: first=@ changes=@", builder.buildPlan().block.name, s.firstChanges);
+        assertSame(j1, builder.buildPlan(), "впереди не первый из планов с приоритетом 1");
+        assertTrue(s.firstChanges <= 2, "первый план скачет: " + s.firstChanges);
+        assertTrue(s.rotationFlips <= 1, "юнит дёргается: " + s.rotationFlips);
+    }
+
+    /** Приоритет 5 уступает обычным: стены в начале очереди пропускают конвейер вперёд. */
+    @Test
+    void lowPriorityYieldsToNormal(){
+        onlyBlockPriorities();
+        BlockPriorities.set(Blocks.copperWall, 5);
+        for(int x = 30; x < 34; x++) builder.plans.addLast(new BuildPlan(x, 36, 0, Blocks.copperWall));
+        BuildPlan conveyor = new BuildPlan(30, 33, 0, Blocks.conveyor);
+        builder.plans.addLast(conveyor);
+        state.rules.buildSpeedMultiplier = 0.001f;
+        Stats s = run(null, false);
+        assertSame(conveyor, builder.buildPlan(), "приоритет 5 не уступил обычному");
+        assertTrue(s.firstChanges <= 2, "первый план скачет: " + s.firstChanges);
+    }
+
+    /** Приоритет 1 не по карману (регенератору нужен свинец) - не дёргает очередь, помощник строит. Всё включено. */
+    @Test
+    void unaffordableHighPriorityDoesNotFlip(){
+        BlockPriorities.set(Blocks.mender, 1);
+        Unit h = helper();
+        queueConveyors();
+        for(int x = 30; x < 36; x += 2) builder.plans.addLast(new BuildPlan(x, 26, 0, Blocks.mender));
+        state.rules.buildSpeedMultiplier = 0.001f;
+        Stats s = run(h, true);
+        Log.info("[PlansPrioritizerTest] prio unaffordable: changes=@ flips=@ helper=@", s.firstChanges, s.rotationFlips, s.helperBuilding);
+        assertTrue(s.firstChanges <= 2, "первый план скачет: " + s.firstChanges);
+        assertTrue(s.rotationFlips <= 1, "юнит дёргается: " + s.rotationFlips);
+        assertTrue(s.helperBuilding > frames / 2, "помощник стоит - строил " + s.helperBuilding + " из " + frames);
+    }
+
+    /** Приоритет 1 вне радиуса стройки - то же: ждёт, не мешая. Помощник обновляется после игрока. */
+    @Test
+    void farHighPriorityDoesNotFlip(){
+        BlockPriorities.set(Blocks.junction, 1);
+        queueConveyors();
+        for(int x = 30; x < 36; x += 2) builder.plans.addLast(new BuildPlan(x, 72, 0, Blocks.junction));
+        Unit h = helper();
+        state.rules.buildSpeedMultiplier = 0.001f;
+        Stats s = run(h, false);
+        Log.info("[PlansPrioritizerTest] prio far: changes=@ flips=@ helper=@", s.firstChanges, s.rotationFlips, s.helperBuilding);
+        assertTrue(s.firstChanges <= 2, "первый план скачет: " + s.firstChanges);
+        assertTrue(s.rotationFlips <= 1, "юнит дёргается: " + s.rotationFlips);
+        assertTrue(s.helperBuilding > frames / 2, "помощник стоит - строил " + s.helperBuilding + " из " + frames);
+    }
+
+    /** Неисполнимый приоритет 1 ждёт в очереди, а как только привезли ресурс - встаёт вперёд. */
+    @Test
+    void highPriorityJumpsOnceAffordable(){
+        onlyBlockPriorities();
+        BlockPriorities.set(Blocks.mender, 1);
+        queueConveyors();
+        for(int x = 30; x < 36; x += 2) builder.plans.addLast(new BuildPlan(x, 26, 0, Blocks.mender));
+        state.rules.buildSpeedMultiplier = 0.001f;
+        run(null, false);
+        assertNotSame(Blocks.mender, builder.buildPlan().block, "некупленный регенератор впереди");
+        builder.core().items.add(Items.lead, 3000);
+        builder.core().items.add(Items.silicon, 3000);
+        Stats s = run(null, false);
+        assertSame(Blocks.mender, builder.buildPlan().block, "регенератор не поднялся, когда стал по карману");
+        assertTrue(s.firstChanges <= 2, "первый план скачет: " + s.firstChanges);
+    }
+
+    /** «Силовые узлы первыми» важнее любого приоритета, и два шага друг друга не перебивают. Всё включено. */
+    @Test
+    void powerNodesStayAheadOfPriorities(){
+        BlockPriorities.set(Blocks.junction, 1);
+        builder.core().items.add(Items.lead, 3000);
+        queueConveyors();
+        for(int x = 30; x < 34; x++) builder.plans.addLast(new BuildPlan(x, 36, 0, Blocks.junction));
+        for(int x = 30; x < 36; x += 2) builder.plans.addLast(new BuildPlan(x, 26, 0, Blocks.powerNode));
+        state.rules.buildSpeedMultiplier = 0.001f;
+        Stats s = run(null, false);
+        Log.info("[PlansPrioritizerTest] nodes vs prio: first=@ changes=@", builder.buildPlan().block.name, s.firstChanges);
+        assertTrue(isNode(builder.buildPlan()), "впереди не узел");
+        assertTrue(s.firstChanges <= 2, "первый план скачет: " + s.firstChanges);
+    }
+
+    /** Снос приоритет не трогает: план сноса перекрёстка (приоритет 1) не обгоняет обычные стены. */
+    @Test
+    void breakingPlansIgnorePriority(){
+        onlyBlockPriorities();
+        BlockPriorities.set(Blocks.junction, 1);
+        world.tile(32, 36).setBlock(Blocks.junction, Team.sharded, 0);
+        for(int x = 30; x < 34; x++) builder.plans.addLast(new BuildPlan(x, 33, 0, Blocks.copperWall));
+        builder.plans.addLast(new BuildPlan(32, 36));
+        state.rules.buildSpeedMultiplier = 0.001f;
+        run(null, false);
+        assertFalse(builder.buildPlan().breaking, "снос с приоритетом блока 1 обогнал стены");
     }
 }

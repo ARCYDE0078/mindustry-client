@@ -51,14 +51,21 @@ public class PlansPrioritizer{
     public void Init(){
         filters.add(new LiquidsFilter(), new TurretsFilter());
         Events.run(EventType.Trigger.update, () -> {
-            if(!masterEnabled.getAsBoolean() || !IsEnabled() || !state.isGame() || player == null || player.unit() == null) return;
+            if(!masterEnabled.getAsBoolean() || !state.isGame() || player == null || player.unit() == null) return;
+            boolean prioritizeOn = IsEnabled();
+            boolean blockPriorities = BlockPriorities.active();
+            if(!prioritizeOn && !blockPriorities) return;
             //Force Build Schematic queues a run of demolish plans, then waits for those exact tiles to
             //clear before queuing the schematic itself - reordering the queue out from under it here
             //could push something else ahead of the still-pending demolish plans and delay that wait
             //indefinitely. See QueueCoordination.
             if(QueueCoordination.forceBuildPending) return;
 
-            prioritizeByFilters(player.unit().plans);
+            Queue<BuildPlan> plans = player.unit().plans;
+            if(prioritizeOn) prioritizeByFilters(plans);
+            //приоритеты блоков - последним шагом: узлы (если включены «первыми») для него важнее любого блока, так что
+            //шаг узлов выше и этот друг друга не перебивают
+            if(blockPriorities) promoteByBlockPriority(plans, prioritizeOn && SafeSettings.getBool("prioritizePowerNodes", true));
         });
     }
 
@@ -117,6 +124,36 @@ public class PlansPrioritizer{
                 plans.addFirst(plan);
             }
         }
+    }
+
+    /**
+     * Приоритеты блоков 1..5 ({@link BlockPriorities}). За кадр вперёд встаёт ОДИН план - самый важный из тех, что
+     * движок построит прямо сейчас ({@link #buildableNow}), и только если он строго важнее нынешнего первого; среди
+     * равных - кто раньше в очереди. Неисполнимые (далеко / нет ресурса / место занято) не трогаем совсем: их BuilderComp
+     * уводит назад, и вернуть их вперёд значило бы снова дёргать первый план каждый кадр (баг 2026-12-11). Когда первый
+     * построен или стал неисполнимым, следующим кадром встаёт следующий по важности.
+     */
+    static void promoteByBlockPriority(Queue<BuildPlan> plans, boolean nodesFirst){
+        if(plans.size < 2) return;
+        Unit unit = player.unit();
+        Building core = unit.core();
+        int bestRank = rank(plans.first(), nodesFirst), bestIndex = -1;
+        int floor = nodesFirst ? 0 : BlockPriorities.HIGHEST;
+        for(int i = 1; i < plans.size && bestRank > floor; i++){
+            BuildPlan plan = plans.get(i);
+            int r = rank(plan, nodesFirst);
+            if(r >= bestRank || !buildableNow(unit, plan, core)) continue;
+            bestRank = r;
+            bestIndex = i;
+        }
+        if(bestIndex > 0) plans.addFirst(plans.removeIndex(bestIndex));
+    }
+
+    /** Меньше - важнее. Снос и неизвестное - «как обычно»; узлы при «силовые узлы первыми» - важнее любого блока. */
+    static int rank(BuildPlan plan, boolean nodesFirst){
+        if(plan == null || plan.breaking || plan.block == null) return BlockPriorities.NORMAL;
+        if(nodesFirst && isPowerNodePlan(plan)) return 0;
+        return BlockPriorities.get(plan.block);
     }
 
     /**

@@ -55,6 +55,8 @@ key:dropOneTileMechDrills
 key:plansSaver
 key:prioritizePlans
 key:prioritizePowerNodes
+key:planBlockPriorities
+key:qol-plan-priorities-configure
 key:highlightDisconnectedPower
 key:powerBridgeBuilder
 key:mindustrytool.feature.smart-drill.enabled
