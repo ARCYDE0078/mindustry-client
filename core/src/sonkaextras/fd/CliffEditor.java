@@ -30,8 +30,8 @@ import static mindustry.Vars.*;
  * Отличия {@code sonka:} ключ {@code sonka-cliffeditor}, по умолчанию ВЫКЛЮЧЕНО - при выключенном тумблере ни один флаг
  * блока не тронут, поведение ванильное. «Авто» считает маску ровно как ваниль ({@code MapEditor.addCliffs}): бит i
  * поднят, если сосед i в пределах карты и НЕ статическая стена (обрыв статичен, край карты считается стеной). Авто-маска
- * зависит от соседей на момент установки: широкая кисть задевает клетки подряд, и ранние видят поздние ещё пустыми -
- * для сплошных областей лучше штатная заливка «Обрывы», а кисть - для точечной правки.
+ * зависит от соседей, а кисть/линия ставят клетки по одной, поэтому в «Авто» заодно поправляются соседние обрывы
+ * ({@link #refreshNeighbors}) - иначе у площадки оставались бы грани внутрь. Стирание обрыва соседей не пересчитывает.
  */
 public final class CliffEditor{
     public static final String key = "sonka-cliffeditor";
@@ -88,10 +88,38 @@ public final class CliffEditor{
         return bits;
     }
 
-    /** Поставить данные обрыва по конфигу: число - готовая маска, иначе авто. Только в редакторе и только при включённом тумблере. */
+    /**
+     * Поставить данные обрыва по конфигу: число - готовая маска, иначе авто. Только в редакторе и только при включённом тумблере.
+     * Редактор карт живёт в состоянии меню и {@code rules.editor} там НЕ выставлен (это флаг игры в режиме редактора), поэтому
+     * отсекаем не «всё, что не isEditor», а только обычную игру - там данные уже поставил Build.beginPlace.
+     */
     public static void place(Tile tile, Object config){
-        if(!enabled() || !state.isEditor()) return;
-        tile.data = (byte)(config instanceof Integer i ? i : autoMask(tile));
+        if(!enabled() || (state.isGame() && !state.isEditor())) return;
+        if(config instanceof Integer i){
+            tile.data = (byte)(int)i;
+        }else{
+            tile.data = (byte)autoMask(tile);
+            refreshNeighbors(tile);
+        }
+    }
+
+    /**
+     * Соседние обрывы, чья маска до появления этой клетки совпадала с авто, теряют грань в её сторону. Настроенные
+     * вручную (маска не авто) не трогаем.
+     */
+    private static void refreshNeighbors(Tile tile){
+        if(!tile.block().isStatic()) return;
+        for(int i = 0; i < 8; i++){
+            Tile other = world.tile(tile.x + Geometry.d8[i].x, tile.y + Geometry.d8[i].y);
+            if(other == null || other.block() != Blocks.cliff) continue;
+
+            int now = autoMask(other);
+            //(i + 4) % 8 - сторона соседа, которой он смотрит на новую клетку
+            if((other.data & 0xff) != (now | (1 << (i + 4) % 8))) continue;
+
+            if(editor != null) editor.addDataOp(other);
+            other.data = (byte)now;
+        }
     }
 
     /** Среднее колесо на обрыве: забрать его маску в ручной выбор (как редактор подхватывает цвет у цветной стены). */

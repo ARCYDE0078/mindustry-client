@@ -399,6 +399,11 @@ public class MapEditor{
         currentOp = null;
     }
 
+    //sonka: клетку правит не сама кисть (соседи обрыва, sonkaextras.fd.CliffEditor) - прежние данные в операцию, чтобы отмена их вернула
+    public void addDataOp(Tile tile){
+        addTileOp(TileOp.get(tile.x, tile.y, DrawOperation.opData, TileOpData.get(tile.data, tile.floorData, tile.overlayData)));
+    }
+
     public void addTileOp(long data){
         if(loading) return;
 

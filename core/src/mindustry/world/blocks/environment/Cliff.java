@@ -76,7 +76,7 @@ public class Cliff extends Block{
 
     @Override
     public void placeEnded(Tile tile, @Nullable Unit builder, int rotation, @Nullable Object config){
-        //ConstructBlock зовёт это и в игре - там данные уже выставил Build.beginPlace, не трогаем (CliffEditor.place проверяет state.isEditor)
+        //ConstructBlock зовёт это и в игре - там данные уже выставил Build.beginPlace, не трогаем (CliffEditor.place отсекает обычную игру)
         sonkaextras.fd.CliffEditor.place(tile, config);
     }
 

@@ -142,4 +142,64 @@ public class CliffEditorTest{
         assertEquals(0xa5, CliffEditor.mask);
         assertEquals(0xa5, Blocks.cliff.lastConfig);
     }
+
+    /** Диалог редактора карт: состояние «меню», rules.editor не выставлен. */
+    private static void mapEditorDialog(){
+        state.set(State.menu);
+        state.rules.editor = false;
+    }
+
+    @Test
+    void mapEditorDialogPlacesSidesWithoutEditorRule(){
+        world60();
+        enable();
+        mapEditorDialog();
+
+        assertEquals(0xff, paint(20, 20, null).data & 0xff, "авто");
+        assertEquals(0x31, paint(40, 40, 0x31).data & 0xff, "ручная маска");
+    }
+
+    /** Как это делает кисть: сначала блок, потом placeEnded. */
+    private static Tile paint(int x, int y, Object config){
+        Tile tile = world.tile(x, y);
+        tile.setBlock(Blocks.cliff);
+        Blocks.cliff.placeEnded(tile, null, 0, config);
+        return tile;
+    }
+
+    @Test
+    void paintingAnAreaKeepsOnlyOuterSides(){
+        world60();
+        enable();
+        mapEditorDialog();
+
+        for(int x = 10; x <= 14; x++){
+            for(int y = 10; y <= 14; y++){
+                paint(x, y, null);
+            }
+        }
+
+        for(int x = 10; x <= 14; x++){
+            for(int y = 10; y <= 14; y++){
+                Tile tile = world.tile(x, y);
+                assertEquals(CliffEditor.autoMask(tile), tile.data & 0xff, "клетка " + x + "," + y);
+            }
+        }
+        assertEquals(0, world.tile(12, 12).data, "внутри площадки граней нет");
+    }
+
+    @Test
+    void handMadeNeighbourAndManualModeAreNotRewritten(){
+        world60();
+        enable();
+        mapEditorDialog();
+
+        Tile custom = paint(20, 20, 0x03);
+        paint(21, 20, null);
+        assertEquals(0x03, custom.data & 0xff, "настроенную вручную не трогаем");
+
+        Tile plain = paint(30, 30, null);
+        paint(31, 30, 0x10);
+        assertEquals(0xff, plain.data & 0xff, "ручная установка соседей не пересчитывает");
+    }
 }
