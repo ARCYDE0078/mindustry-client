@@ -68,7 +68,7 @@ public class AutoUnit{
     }
 
     static boolean isEligible(Unit unit, String selectedUnitType){
-        if(unit.team != player.team()) return false;
+        if(unit.team != player.team() || qol.core.UnitAutomation.teammates(unit.id)) return false;
         return unit.type.name.equals(selectedUnitType);
     }
 }

@@ -128,7 +128,7 @@ public class ControlHelperWindow extends QolWindow{
         int mineCount = polys.size - polys.size / 2;
         for(int i = 0; i < polys.size; i++){
             Unit u = polys.get(i);
-            if(!u.isCommandable()) continue;
+            if(!u.isCommandable() || qol.core.UnitAutomation.teammates(u.id)) continue;
             (i < mineCount ? mineIds : assistIds).add(u.id());
         }
 

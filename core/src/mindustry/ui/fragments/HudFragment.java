@@ -560,6 +560,9 @@ public class HudFragment{
                     modeIcon(st, () -> showingOverdrives, () -> showingOverdrives ^= true, new TextureRegionDrawable(Blocks.overdriveProjector.region), "Showing Overdrive Ranges", Binding.showTurretRanges);
                     modeIcon(st, () -> Core.settings.getBool("showdomes"), () -> Core.settings.put("showdomes", !Core.settings.getBool("showdomes")), Icon.commandRally, "Showing Dome Ranges", Binding.showReactorAndDomeRanges);
                     st.row();
+                    //sonka: общий выключатель всего, чем клиент сам командует юнитами; горит - автоматика молчит
+                    modeIcon(st, qol.core.UnitAutomation::paused, qol.core.UnitAutomation::toggle, Icon.cancel.tint(1f, 0.25f, 0.25f, a), Core.bundle.get("client.sonka.hud.unitauto"),
+                        qol.core.UnitAutomation.toggleKey.value.key == arc.input.KeyCode.unknown ? null : qol.core.UnitAutomation.toggleKey);
                     modeIcon(st, () -> !Vars.control.input.isBuilding, () -> Vars.control.input.isBuilding ^= true, Icon.pause.tint(1, 0.33f, 0.33f, a), "Paused Building", Binding.pauseBuilding);
                     modeIcon(st, () -> control.input.isFreezeQueueing, () -> control.input.isFreezeQueueing ^= true, Icon.pause.tint(0.33f, 0.33f, 1, a), "Freeze Queuing", Binding.pauseBuilding, "Shift");
                     modeIcon(st, () -> Core.settings.getBool("autotarget"), () -> Core.settings.put("autotarget", !Core.settings.getBool("autotarget")), Icon.modeAttack.tint(1f, 0.33f, 0.33f, a), "Auto Target", Binding.toggleAutoTarget);

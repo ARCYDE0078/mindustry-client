@@ -6,6 +6,7 @@ import arc.math.geom.Point2;
 import arc.struct.IntFloatMap;
 import arc.struct.IntMap;
 import arc.struct.IntSeq;
+import arc.struct.IntSet;
 import arc.struct.ObjectMap;
 import arc.struct.Seq;
 import arc.util.Time;
@@ -14,12 +15,15 @@ import mindustry.ai.types.CommandAI;
 import mindustry.content.UnitTypes;
 import mindustry.entities.bullet.BulletType;
 import mindustry.game.EventType.Trigger;
+import mindustry.game.EventType.WorldLoadEvent;
 import mindustry.gen.Building;
 import mindustry.gen.Call;
+import mindustry.gen.Groups;
 import mindustry.gen.Unit;
 import mindustry.ui.dialogs.SettingsMenuDialog.SettingsTable;
 import mindustry.core.World;
 import qol.core.Feature;
+import qol.core.UnitAutomation;
 
 import static mindustry.Vars.*;
 
@@ -71,6 +75,8 @@ public class CrawlerControlFeature implements Feature{
 
     final IntSeq toHold = new IntSeq();
     final IntSeq toRelease = new IntSeq();
+    /** Кому holdFire поставили мы: при выключателе и уходе к тиммейту снимаем только своё. */
+    final IntSet heldByUs = new IntSet();
 
     /** id блока-цели -> состояние группы (прибытие/тайм-аут/защёлка). Чистится от мёртвых целей каждый скан. */
     final IntMap<Group> groups = new IntMap<>();
@@ -97,15 +103,39 @@ public class CrawlerControlFeature implements Feature{
 
     @Override
     public void init(){
+        Events.on(WorldLoadEvent.class, e -> {
+            heldByUs.clear();
+            groups.clear();
+        });
         Events.run(Trigger.update, this::update);
+        UnitAutomation.onPause(this::standDown);
     }
 
     @Override
     public void buildSettings(SettingsTable table){
     }
 
+    /** Общий выключатель юнит-автоматики: снять свой holdFire. */
+    void standDown(){
+        toRelease.clear();
+        for(IntSet.IntSetIterator it = heldByUs.iterator(); it.hasNext;){
+            int id = it.next();
+            if(holdingOurs(id)) toRelease.add(id);
+        }
+        heldByUs.clear();
+        groups.clear();
+        if(toRelease.size > 0) Call.setUnitStance(player, toRelease.toArray(), UnitStance.holdFire, false);
+    }
+
+    /** Наш ещё жив и стоит с holdFire - есть что снимать. */
+    private boolean holdingOurs(int id){
+        Unit u = Groups.unit.getByID(id);
+        return u != null && u.isValid() && u.team == player.team()
+            && u.controller() instanceof CommandAI ai && ai.hasStance(UnitStance.holdFire);
+    }
+
     void update(){
-        if(!isEnabled() || !state.isGame() || player == null || player.team().data() == null) return;
+        if(!isEnabled() || UnitAutomation.paused() || !state.isGame() || player == null || player.team().data() == null) return;
 
         scanTimer += Time.delta;
         if(scanTimer < SCAN_INTERVAL_TICKS) return;
@@ -113,6 +143,17 @@ public class CrawlerControlFeature implements Feature{
 
         toHold.clear();
         toRelease.clear();
+
+        //юнитов, ушедших к тиммейту, отпускаем один раз (чтобы наш holdFire не остался висеть) и больше не трогаем
+        IntSeq gone = new IntSeq();
+        for(IntSet.IntSetIterator it = heldByUs.iterator(); it.hasNext;){
+            int id = it.next();
+            if(UnitAutomation.teammates(id)) gone.add(id);
+        }
+        for(int i = 0; i < gone.size; i++){
+            heldByUs.remove(gone.get(i));
+            if(holdingOurs(gone.get(i))) toRelease.add(gone.get(i));
+        }
 
         //getUnits(type) returns null, not an empty Seq, for a type this team has never had a unit of
         Seq<Unit> crawlers = player.team().data().getUnits(UnitTypes.crawler);
@@ -166,9 +207,15 @@ public class CrawlerControlFeature implements Feature{
 
     /** Ставит/снимает holdFire только при расхождении с текущим состоянием (лишних пакетов не шлём). */
     void apply(Unit u, CommandAI ai, boolean shouldHold){
+        if(UnitAutomation.teammates(u.id)) return;
         boolean holding = ai.hasStance(UnitStance.holdFire);
-        if(shouldHold && !holding) toHold.add(u.id());
-        else if(!shouldHold && holding) toRelease.add(u.id());
+        if(shouldHold && !holding){
+            toHold.add(u.id());
+            heldByUs.add(u.id);
+        }else if(!shouldHold && holding){
+            toRelease.add(u.id());
+            heldByUs.remove(u.id);
+        }
     }
 
     void processGroup(Building target, Seq<Unit> units){

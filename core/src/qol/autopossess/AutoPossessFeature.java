@@ -78,7 +78,8 @@ public class AutoPossessFeature implements Feature{
     }
 
     static boolean isFree(Unit u){
-        return u != null && !u.dead() && u.getPlayer() == null && !(u.controller() instanceof LogicAI);
+        return u != null && !u.dead() && u.getPlayer() == null && !(u.controller() instanceof LogicAI)
+            && !qol.core.UnitAutomation.teammates(u.id); //юнитом водил тиммейт - не забираем
     }
 
     void scan(){

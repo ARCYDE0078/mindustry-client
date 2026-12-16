@@ -136,6 +136,8 @@ object Main : ApplicationListener {
 
         // sonka: метка над юнитом с ником последнего управлявшего им игрока (sonkaextras.LastController)
         sonkaextras.LastController.init()
+        // sonka: общий выключатель автоматики юнитов и приоритет тиммейтов (qol.core.UnitAutomation)
+        qol.core.UnitAutomation.init()
 
         // sonka+Amie: «анти-груша» - прозрачные ники игроков делаются видимыми (sonkaextras.AntiGrusha)
         sonkaextras.AntiGrusha.init()

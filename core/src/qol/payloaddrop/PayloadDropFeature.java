@@ -18,6 +18,7 @@ import mindustry.ui.dialogs.SettingsMenuDialog.SettingsTable;
 import qol.core.Feature;
 import qol.core.SafeSettings;
 import qol.core.UnitClaims;
+import qol.core.UnitAutomation;
 
 import static mindustry.Vars.player;
 import static mindustry.Vars.state;
@@ -95,6 +96,7 @@ public class PayloadDropFeature implements Feature{
             scanTimer = 0f;
         });
         Events.run(Trigger.update, this::update);
+        UnitAutomation.onPause(this::standDown);
     }
 
     @Override
@@ -114,8 +116,37 @@ public class PayloadDropFeature implements Feature{
         UnitClaims.release(id);
     }
 
+    /** Общий выключатель юнит-автоматики: прервать сброс груза и вернуть прежние команды. */
+    void standDown(){
+        dropIds.clear();
+        restoreBatch.clear();
+        for(IntMap.Entry<UnitCommand> entry : savedCommand){
+            dropIds.add(entry.key);
+            Unit u = Groups.unit.getByID(entry.key);
+            if(!UnitAutomation.stillOurs(u, UnitCommand.unloadPayloadCommand,
+                lastCommandSent.get(entry.key, 0L), COMMAND_SYNC_GRACE_MS)) continue;
+            UnitAutomation.handedBack(u.id);
+            firedLow.remove(entry.key); //сброс прерван - после включения сработает заново
+            restoreBatch.get(restoreAs(entry.value), IntSeq::new).add(entry.key);
+        }
+        for(int i = 0; i < dropIds.size; i++) drop(dropIds.get(i));
+        restoreBatch.each((command, ids) -> Call.setUnitCommand(player, ids.toArray(), command));
+    }
+
+    /**
+     * Команды-захваты груза не возвращаем: они тут же подобрали бы только что сброшенное, вместо них - «двигаться»
+     * (стоит на месте).
+     */
+    static UnitCommand restoreAs(UnitCommand saved){
+        if(saved == UnitCommand.loadUnitsCommand || saved == UnitCommand.loadBlocksCommand
+            || saved == UnitCommand.loopPayloadCommand){
+            return UnitCommand.moveCommand;
+        }
+        return saved;
+    }
+
     void update(){
-        if(!state.isGame() || !isEnabled() || player == null || player.team().data() == null) return;
+        if(!state.isGame() || !isEnabled() || UnitAutomation.paused() || player == null || player.team().data() == null) return;
 
         scanTimer += Time.delta;
         if(scanTimer < SCAN_INTERVAL_TICKS) return;
@@ -131,7 +162,7 @@ public class PayloadDropFeature implements Feature{
             if(!u.type.commands.contains(UnitCommand.unloadPayloadCommand)) return;
             if(u.healthf() >= threshold) return;
             if(savedCommand.containsKey(u.id) || firedLow.contains(u.id)) return;
-            if(UnitClaims.isClaimed(u.id)) return;
+            if(UnitClaims.isClaimed(u.id) || UnitAutomation.teammates(u.id)) return;
 
             UnitCommand current = ai.currentCommand();
             //the player beat us to it - that's their unload, don't adopt or restore-from it
@@ -156,7 +187,7 @@ public class PayloadDropFeature implements Feature{
         for(IntMap.Entry<UnitCommand> entry : savedCommand){
             Unit u = Groups.unit.getByID(entry.key);
             if(u == null || !u.isValid() || u.team != player.team()
-                || !(u.controller() instanceof CommandAI ai) || !(u instanceof Payloadc pay)){
+                || !(u.controller() instanceof CommandAI ai) || !(u instanceof Payloadc pay) || UnitAutomation.teammates(entry.key)){
                 dropIds.add(entry.key);
                 continue;
             }
@@ -176,12 +207,7 @@ public class PayloadDropFeature implements Feature{
             if(!pay.hasPayload() || Time.timeSinceMillis(lastPayShrink.get(entry.key, 0L)) > STUCK_RESTORE_MS){
                 //re-picking up the cargo we just dumped is the one thing an acquisition command
                 //must not be handed back to do - those become plain move (= idle where it stands)
-                UnitCommand back = entry.value;
-                if(back == UnitCommand.loadUnitsCommand || back == UnitCommand.loadBlocksCommand
-                    || back == UnitCommand.loopPayloadCommand){
-                    back = UnitCommand.moveCommand;
-                }
-                restoreBatch.get(back, IntSeq::new).add(entry.key);
+                restoreBatch.get(restoreAs(entry.value), IntSeq::new).add(entry.key);
                 dropIds.add(entry.key);
             }
         }

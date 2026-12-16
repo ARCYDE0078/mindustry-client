@@ -22,6 +22,7 @@ public final class ManualControl{
     public static void mark(int[] unitIds){
         long now = Time.millis();
         for(int id : unitIds) lastManual.put(id, now);
+        UnitAutomation.reclaim(unitIds); //свой приказ сильнее «юнит тиммейта»
     }
 
     /** true, если юнит получал ручную команду не раньше чем holdMs назад. holdMs <= 0 = приоритет выключен. */
@@ -39,6 +40,7 @@ public final class ManualControl{
     public static int[] markStance(int[] unitIds){
         long now = Time.millis();
         for(int id : unitIds) lastManualStance.put(id, now);
+        UnitAutomation.reclaim(unitIds);
         return unitIds;
     }
 

@@ -45,6 +45,7 @@ public class BuilderAssistTest{
         clearSettings();
         UnitClaims.clear();
         ManualControl.clear();
+        UnitAutomation.clear();
 
         oldPlayer = player;
         Player p = Player.create();
@@ -67,10 +68,13 @@ public class BuilderAssistTest{
         clearSettings();
         UnitClaims.clear();
         ManualControl.clear();
+        UnitAutomation.clear();
     }
 
     void clearSettings(){
         Core.settings.remove(BuilderAssist.key);
+        Core.settings.remove(UnitAutomation.pausedKey);
+        Core.settings.remove(UnitAutomation.priorityKey);
         for(UnitType t : content.units()) Core.settings.remove("sonka-builderassist-" + t.name);
     }
 
@@ -273,6 +277,49 @@ public class BuilderAssistTest{
         assertDoesNotThrow(BuilderAssist::tick);
         Core.settings.put(BuilderAssist.key, false);
         assertDoesNotThrow(BuilderAssist::tick);
+    }
+
+    @Test
+    void killSwitchGivesCommandBackAndKeepsOwnToggle(){
+        Unit nova = spawn(UnitTypes.nova, Team.sharded);
+        assumeCommandable(nova);
+        UnitCommand before = command(nova);
+        enable();
+        BuilderAssist.tick();
+        assertSame(UnitCommand.assistCommand, command(nova));
+
+        Core.settings.put(UnitAutomation.pausedKey, true);
+        BuilderAssist.standDown();
+        BuilderAssist.tick();
+
+        assertSame(before, command(nova), "вернули прежнюю и не берём снова");
+        assertTrue(BuilderAssist.enabled(), "собственный тумблер не трогаем");
+
+        Core.settings.put(UnitAutomation.pausedKey, false);
+        BuilderAssist.tick();
+        assertSame(UnitCommand.assistCommand, command(nova), "после включения берём снова");
+    }
+
+    @Test
+    void teammateUnitIsNotTakenAndNotRestored(){
+        Core.settings.put(UnitAutomation.priorityKey, true);
+        Player teammate = Player.create();
+        teammate.team(Team.sharded);
+        teammate.name("friend");
+        Unit free = spawn(UnitTypes.nova, Team.sharded);
+        Unit theirs = spawn(UnitTypes.nova, Team.sharded);
+        assumeCommandable(free);
+        Call.setUnitCommand(teammate, new int[]{theirs.id}, UnitCommand.moveCommand);
+
+        enable();
+        BuilderAssist.tick();
+        assertSame(UnitCommand.moveCommand, command(theirs), "юнит тиммейта не берём");
+
+        // тиммейт забрал уже взятого нами: при выключении прежнюю команду ему не навязываем
+        Call.setUnitCommand(teammate, new int[]{free.id}, UnitCommand.assistCommand);
+        Core.settings.put(BuilderAssist.key, false);
+        BuilderAssist.tick();
+        assertSame(UnitCommand.assistCommand, command(free));
     }
 
     /** Если у юнита в этом окружении не командный контроллер - тест не о чём. */

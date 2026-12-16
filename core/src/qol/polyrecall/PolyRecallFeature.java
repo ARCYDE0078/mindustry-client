@@ -19,6 +19,7 @@ import qol.core.Feature;
 import qol.core.ManualControl;
 import qol.core.SafeSettings;
 import qol.core.UnitClaims;
+import qol.core.UnitAutomation;
 
 import static mindustry.Vars.player;
 import static mindustry.Vars.state;
@@ -82,6 +83,7 @@ public class PolyRecallFeature implements Feature{
             timer = 0f;
         });
         Events.run(Trigger.update, this::update);
+        UnitAutomation.onPause(this::finishAll);
     }
 
     @Override
@@ -94,7 +96,7 @@ public class PolyRecallFeature implements Feature{
     }
 
     void update(){
-        if(!state.isGame() || player == null){
+        if(!state.isGame() || player == null || UnitAutomation.paused()){
             return;
         }
         timer += Time.delta;
@@ -120,7 +122,7 @@ public class PolyRecallFeature implements Feature{
         for(IntMap.Entry<Recall> e : recalling){
             Unit u = Groups.unit.getByID(e.key);
             Recall r = e.value;
-            if(u == null || u.dead || !(u.controller() instanceof CommandAI ai)){
+            if(u == null || u.dead || !(u.controller() instanceof CommandAI ai) || UnitAutomation.teammates(e.key)){
                 dropIds.add(e.key);
                 continue;
             }
@@ -153,7 +155,7 @@ public class PolyRecallFeature implements Feature{
             if(recalling.containsKey(u.id)) continue;
             if(!(u.controller() instanceof CommandAI ai) || ai.currentCommand() != UnitCommand.assistCommand) continue;
             if(AssistShareFeature.managedExpected(u.id) != null || UnitClaims.isClaimed(u.id)) continue;
-            if(hold > 0 && ManualControl.isRecent(u.id, hold)) continue;
+            if(hold > 0 && ManualControl.isRecent(u.id, hold) || UnitAutomation.teammates(u.id)) continue;
             if(u.dst2(me) <= far2) continue;
             if(nearOtherBuilder(u, far2)) continue;
 
@@ -184,7 +186,10 @@ public class PolyRecallFeature implements Feature{
         IntSeq ids = new IntSeq();
         for(IntMap.Entry<Recall> e : recalling){
             Unit u = Groups.unit.getByID(e.key);
-            if(u != null && !u.dead && u.controller() instanceof CommandAI ai && ai.currentCommand() == UnitCommand.moveCommand) ids.add(e.key);
+            if(u != null && !u.dead && UnitAutomation.stillOurs(u, UnitCommand.moveCommand, e.value.sentMs, COMMAND_SYNC_GRACE_MS)){
+                ids.add(e.key);
+                UnitAutomation.handedBack(e.key);
+            }
         }
         recalling.clear();
         if(ids.size > 0 && player != null && !state.isMenu()) Call.setUnitCommand(player, ids.toArray(), UnitCommand.assistCommand);

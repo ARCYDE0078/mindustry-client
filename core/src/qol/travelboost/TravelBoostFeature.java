@@ -17,6 +17,7 @@ import qol.core.Feature;
 import qol.core.ManualControl;
 import qol.core.SafeSettings;
 import qol.core.UnitClaims;
+import qol.core.UnitAutomation;
 
 import static mindustry.Vars.player;
 import static mindustry.Vars.state;
@@ -67,6 +68,7 @@ public class TravelBoostFeature implements Feature{
             scanTimer = 0f;
         });
         Events.run(Trigger.update, this::update);
+        UnitAutomation.onPause(this::standDown);
     }
 
     @Override
@@ -75,8 +77,21 @@ public class TravelBoostFeature implements Feature{
         table.sliderPref("travelboost-manual-hold", 20, 0, 120, 5, v -> v == 0 ? "off" : v + " s");
     }
 
+    /** Общий выключатель юнит-автоматики: снять буст, который включали мы. */
+    void standDown(){
+        long manualHold = SafeSettings.getInt("travelboost-manual-hold", 20) * 1000L;
+        disableIds.clear();
+        for(IntSet.IntSetIterator it = boostedByUs.iterator(); it.hasNext;){
+            int id = it.next();
+            Unit u = Groups.unit.getByID(id);
+            if(u != null && u.isValid() && u.team == player.team() && !ManualControl.isStanceRecent(id, manualHold)) disableIds.add(id);
+        }
+        boostedByUs.clear();
+        if(disableIds.size > 0) Call.setUnitStance(player, disableIds.toArray(), UnitStance.boost, false);
+    }
+
     void update(){
-        if(!state.isGame() || !isEnabled() || player == null || player.team().data() == null) return;
+        if(!state.isGame() || !isEnabled() || UnitAutomation.paused() || player == null || player.team().data() == null) return;
 
         scanTimer += Time.delta;
         if(scanTimer < SCAN_INTERVAL_TICKS) return;
@@ -98,7 +113,7 @@ public class TravelBoostFeature implements Feature{
                 //игрок сам переключил stance (в т.ч. посадил мех) - не возвращаем и не сажаем за него
                 dropIds.add(id);
             }else if(ai.currentCommand() != UnitCommand.moveCommand || ai.targetPos == null
-                || u.within(ai.targetPos, arrive)){
+                || u.within(ai.targetPos, arrive) || UnitAutomation.teammates(id)){
                 //trip over (arrived, or the order changed to something that isn't a plain move) -
                 //take the stance back so the mech lands and is vanilla again
                 dropIds.add(id);
@@ -118,7 +133,7 @@ public class TravelBoostFeature implements Feature{
             if(!u.type.canBoost) return;
             if(!u.isCommandable() || !(u.controller() instanceof CommandAI ai)) return;
             if(boostedByUs.contains(u.id)) return;
-            if(UnitClaims.isClaimed(u.id)) return;
+            if(UnitClaims.isClaimed(u.id) || UnitAutomation.teammates(u.id)) return;
             if(ManualControl.isStanceRecent(u.id, manualHold)) return; //игрок только что сам рулил boost-ом
             if(ai.currentCommand() != UnitCommand.moveCommand || ai.targetPos == null) return;
             if(u.within(ai.targetPos, far)) return;

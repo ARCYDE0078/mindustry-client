@@ -123,6 +123,11 @@ public final class ChainWarn{
             t.checkPref(LastController.selfKey, true);
             t.sliderPref(LastController.timeoutKey, 0, 0, 600, 30, v -> v == 0 ? Core.bundle.get("client.sonka.lastcontroller.forever") : v + " s");
             //анти-груша: прозрачные ники игроков делаются яркими (sonkaextras.AntiGrusha)
+            //общий выключатель юнит-автоматики и приоритет приказам тиммейтов (qol.core.UnitAutomation)
+            t.checkPref(qol.core.UnitAutomation.pausedKey, false, v -> {
+                if(v) qol.core.UnitAutomation.standDown();
+            });
+            t.checkPref(qol.core.UnitAutomation.priorityKey, false);
             t.checkPref(AntiSplash.enabledKey, false);
             t.sliderPref(AntiSplash.distKey, 3, 1, 10, 1, v -> v + " " + Core.bundle.get("client.sonka.antisplash.tiles"));
             //команда «разряжать турели» (кнопка в панели команд юнитов): лечение побитых и радиус циклона 29 блоков

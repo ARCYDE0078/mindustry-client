@@ -40,6 +40,7 @@ import qol.core.ButtonSetting;
 import qol.core.Feature;
 import qol.core.SafeSettings;
 import qol.core.UnitClaims;
+import qol.core.UnitAutomation;
 
 import static mindustry.Vars.content;
 import static mindustry.Vars.indexer;
@@ -192,6 +193,7 @@ public class MineDefaultsFeature implements Feature{
             scanTimer = 0f;
         });
         Events.run(Trigger.update, this::update);
+        UnitAutomation.onPauseLast(this::standDown); //«на помощь» переведены нами: возврат на добычу - последним словом
     }
 
     @Override
@@ -257,8 +259,38 @@ public class MineDefaultsFeature implements Feature{
         dialog.show();
     }
 
+    /**
+     * Общий выключатель юнит-автоматики: убегающих и переведённых «на помощь» вернуть на добычу. Рудные стойки не
+     * трогаем - без команды добычи они ничего не делают, а после включения разложатся заново.
+     */
+    void standDown(){
+        resumeIds.clear();
+        unboostIds.clear();
+        for(IntMap.Entry<Long> entry : fleeing){
+            Unit u = Groups.unit.getByID(entry.key);
+            if(UnitAutomation.stillOurs(u, UnitCommand.moveCommand, entry.value, COMMAND_SYNC_GRACE_MS)) resumeIds.add(entry.key);
+            if(boostedByFlee.contains(entry.key) && u != null && u.isValid() && u.team == player.team()) unboostIds.add(entry.key);
+            UnitClaims.release(entry.key);
+        }
+        for(IntMap<Long> split : new IntMap[]{diverted, abundanceDiverted}){
+            for(IntMap.Entry<Long> entry : split){
+                Unit u = Groups.unit.getByID(entry.key);
+                //переведённого мог ещё и припарковать Assist Split - он своё уже вернул (handedBack в stillOurs)
+                if(UnitAutomation.stillOurs(u, UnitCommand.assistCommand, entry.value, COMMAND_SYNC_GRACE_MS)) resumeIds.add(entry.key);
+                UnitClaims.release(entry.key);
+            }
+        }
+        fleeing.clear();
+        lastDangerNear.clear();
+        boostedByFlee.clear();
+        diverted.clear();
+        abundanceDiverted.clear();
+        if(resumeIds.size > 0) Call.setUnitCommand(player, resumeIds.toArray(), UnitCommand.mineCommand);
+        if(unboostIds.size > 0) Call.setUnitStance(player, unboostIds.toArray(), UnitStance.boost, false);
+    }
+
     void update(){
-        if(!state.isGame() || !isEnabled() || player == null || player.team().data() == null) return;
+        if(!state.isGame() || !isEnabled() || UnitAutomation.paused() || player == null || player.team().data() == null) return;
 
         scanTimer += Time.delta;
         if(scanTimer < SCAN_INTERVAL_TICKS) return;
@@ -294,6 +326,7 @@ public class MineDefaultsFeature implements Feature{
             if(!u.isCommandable() || !(u.controller() instanceof CommandAI ai)) return;
             if(ai.currentCommand() != UnitCommand.mineCommand) return;
             if(UnitClaims.isClaimed(u.id)) return; //mid-cycle under flee/core-heal - not really mining
+            if(UnitAutomation.teammates(u.id)) return;
 
             if(applied.contains(u.id)){
                 appliedNext.add(u.id);
@@ -347,6 +380,7 @@ public class MineDefaultsFeature implements Feature{
             if(!u.isCommandable() || !(u.controller() instanceof CommandAI ai)) return;
             if(ai.currentCommand() != UnitCommand.mineCommand) return;
             if(UnitClaims.isClaimed(u.id)) return; //mid-cycle under flee/core-heal - not really mining
+            if(UnitAutomation.teammates(u.id)) return;
             if(configured.get(u.type) == null) return;
 
             seenIds.add(u.id);
@@ -483,7 +517,7 @@ public class MineDefaultsFeature implements Feature{
             if(u.type != UnitTypes.poly) return;
             if(!u.isCommandable() || !(u.controller() instanceof CommandAI ai)) return;
             if(ai.currentCommand() != UnitCommand.mineCommand) return;
-            if(UnitClaims.isClaimed(u.id)) return;
+            if(UnitClaims.isClaimed(u.id) || UnitAutomation.teammates(u.id)) return;
             polyMiners.add(u);
         });
 
@@ -492,7 +526,8 @@ public class MineDefaultsFeature implements Feature{
         int assistCount = 0;
         for(IntMap.Entry<Long> entry : diverted){
             Unit u = Groups.unit.getByID(entry.key);
-            if(u == null || !u.isValid() || u.team != player.team() || !(u.controller() instanceof CommandAI ai)){
+            if(u == null || !u.isValid() || u.team != player.team() || !(u.controller() instanceof CommandAI ai)
+                || UnitAutomation.teammates(entry.key)){
                 splitDropIds.add(entry.key);
                 continue;
             }
@@ -569,7 +604,8 @@ public class MineDefaultsFeature implements Feature{
         abundanceRestoreIds.clear();
         for(IntMap.Entry<Long> entry : abundanceDiverted){
             Unit u = Groups.unit.getByID(entry.key);
-            if(u == null || !u.isValid() || u.team != player.team() || !(u.controller() instanceof CommandAI ai)){
+            if(u == null || !u.isValid() || u.team != player.team() || !(u.controller() instanceof CommandAI ai)
+                || UnitAutomation.teammates(entry.key)){
                 abundanceDropIds.add(entry.key);
                 continue;
             }
@@ -601,7 +637,7 @@ public class MineDefaultsFeature implements Feature{
         player.team().data().units.each(u -> {
             if(!u.isCommandable() || !(u.controller() instanceof CommandAI ai)) return;
             if(ai.currentCommand() != UnitCommand.mineCommand) return;
-            if(UnitClaims.isClaimed(u.id)) return;
+            if(UnitClaims.isClaimed(u.id) || UnitAutomation.teammates(u.id)) return;
             if(!allOresAbundant(u.type, core, highPct)) return;
 
             UnitClaims.claim(u.id);
@@ -662,7 +698,7 @@ public class MineDefaultsFeature implements Feature{
         player.team().data().units.each(u -> {
             if(!u.isCommandable() || !(u.controller() instanceof CommandAI ai)) return;
             if(ai.currentCommand() != UnitCommand.mineCommand) return;
-            if(UnitClaims.isClaimed(u.id)) return;
+            if(UnitClaims.isClaimed(u.id) || UnitAutomation.teammates(u.id)) return;
             if(!dangerNear(u, fleeRange)) return;
 
             CoreBuild home = u.closestCore();
@@ -689,7 +725,8 @@ public class MineDefaultsFeature implements Feature{
         resumeIds.clear();
         for(IntMap.Entry<Long> entry : fleeing){
             Unit u = Groups.unit.getByID(entry.key);
-            if(u == null || !u.isValid() || u.team != player.team() || !(u.controller() instanceof CommandAI ai)){
+            if(u == null || !u.isValid() || u.team != player.team() || !(u.controller() instanceof CommandAI ai)
+                || UnitAutomation.teammates(entry.key)){
                 fleeDropIds.add(entry.key);
                 continue;
             }

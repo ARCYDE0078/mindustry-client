@@ -21,6 +21,7 @@ import qol.core.Feature;
 import qol.core.ManualControl;
 import qol.core.SafeSettings;
 import qol.core.UnitClaims;
+import qol.core.UnitAutomation;
 
 import static mindustry.Vars.player;
 import static mindustry.Vars.state;
@@ -99,6 +100,7 @@ public class CoreHealFeature implements Feature{
             scanTimer = 0f;
         });
         Events.run(Trigger.update, this::update);
+        UnitAutomation.onPause(this::standDown);
     }
 
     @Override
@@ -153,8 +155,24 @@ public class CoreHealFeature implements Feature{
         UnitClaims.release(id);
     }
 
+    /** Общий выключатель юнит-автоматики: вернуть прежние команды и отпустить всех. */
+    void standDown(){
+        dropIds.clear();
+        restoreBatch.clear();
+        for(IntMap.Entry<UnitCommand> entry : savedCommand){
+            dropIds.add(entry.key);
+            Unit u = Groups.unit.getByID(entry.key);
+            UnitCommand given = traveling.contains(entry.key) ? UnitCommand.moveCommand : UnitCommand.repairCommand;
+            if(!UnitAutomation.stillOurs(u, given, lastCommandSent.get(entry.key, 0L), COMMAND_SYNC_GRACE_MS)) continue;
+            UnitAutomation.handedBack(u.id);
+            restoreBatch.get(entry.value, IntSeq::new).add(entry.key);
+        }
+        for(int i = 0; i < dropIds.size; i++) drop(dropIds.get(i));
+        restoreBatch.each((command, ids) -> Call.setUnitCommand(player, ids.toArray(), command));
+    }
+
     void update(){
-        if(!state.isGame() || !isEnabled() || player == null || player.team().data() == null) return;
+        if(!state.isGame() || !isEnabled() || UnitAutomation.paused() || player == null || player.team().data() == null) return;
 
         scanTimer += Time.delta;
         if(scanTimer < SCAN_INTERVAL_TICKS) return;
@@ -174,7 +192,7 @@ public class CoreHealFeature implements Feature{
                 if(!u.type.commands.contains(UnitCommand.repairCommand)) return;
                 if(savedCommand.containsKey(u.id)) return;
                 //игрок только что сам командовал юнитом - не тащим его к ядру, пока не истечёт таймер
-                if(ManualControl.isRecent(u.id, manualHoldMs())) return;
+                if(ManualControl.isRecent(u.id, manualHoldMs()) || UnitAutomation.teammates(u.id)) return;
 
                 UnitCommand current = ai.currentCommand();
                 if(current == null) return;
@@ -224,7 +242,7 @@ public class CoreHealFeature implements Feature{
 
             //ручной приказ поверх нашего цикла (в т.ч. move/repair, совпадающий с ожидаемой командой) - отпускаем
             //без восстановления старой команды: игрок только что решил за юнита сам
-            if(ManualControl.isRecent(entry.key, manualHoldMs())){
+            if(ManualControl.isRecent(entry.key, manualHoldMs()) || UnitAutomation.teammates(entry.key)){
                 dropIds.add(entry.key);
                 continue;
             }

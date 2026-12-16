@@ -1093,4 +1093,23 @@ public class TurretDrainTest{
         }
         assertPathClear(u, 1, pts);
     }
+
+    @Test
+    void killSwitchTurnsDrainOffAndBlocksIt(){
+        Unit u = UnitTypes.flare.create(Team.sharded);
+        u.set(100f, 100f);
+        u.add();
+        TurretDrain.testSelection = Seq.with(u);
+        assertTrue(TurretDrain.toggle());
+
+        Core.settings.put(UnitAutomation.pausedKey, true);
+        try{
+            TurretDrain.standDown();
+            assertFalse(TurretDrain.enabled());
+            assertFalse(TurretDrain.toggle(), "при общем выключателе не включается");
+            assertFalse(TurretDrain.enabled());
+        }finally{
+            Core.settings.remove(UnitAutomation.pausedKey);
+        }
+    }
 }

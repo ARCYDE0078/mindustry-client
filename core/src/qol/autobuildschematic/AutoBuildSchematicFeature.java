@@ -26,6 +26,7 @@ import mindustry.world.Tile;
 import qol.core.ButtonSetting;
 import qol.core.Feature;
 import qol.core.SafeSettings;
+import qol.core.UnitAutomation;
 import qol.ui.QolWindow;
 
 import java.util.Collections;
@@ -110,6 +111,7 @@ import static mindustry.Vars.world;
  */
 public class AutoBuildSchematicFeature implements Feature{
     static final float CHECK_INTERVAL_TICKS = 30f;
+    static final long COMMAND_SYNC_GRACE_MS = 2000L;
 
     final IntSeq unitIds = new IntSeq();
     final Seq<Unit> candidates = new Seq<>();
@@ -118,6 +120,7 @@ public class AutoBuildSchematicFeature implements Feature{
     private final Set<BuildPlan> knownPlans = Collections.newSetFromMap(new IdentityHashMap<>());
     boolean mouseWasDown = false;
     float checkTimer = 0f;
+    private long dispatchedAt;
 
     @Override
     public String id(){
@@ -133,6 +136,7 @@ public class AutoBuildSchematicFeature implements Feature{
     public void init(){
         Events.run(Trigger.update, this::update);
         Events.on(LineConfirmEvent.class, e -> onLineConfirm());
+        UnitAutomation.onPause(this::standDown);
         Events.on(WorldLoadEvent.class, e -> {
             pendingTargets.clear();
             managedUnits.clear();
@@ -172,7 +176,8 @@ public class AutoBuildSchematicFeature implements Feature{
         boolean mouseJustPressed = mouseDown && !mouseWasDown;
         mouseWasDown = mouseDown;
 
-        if(!shiftDown() || !mouseJustPressed) return;
+        //при общем выключателе юнит-автоматики Shift не перехватываем: постройка остаётся обычной
+        if(!shiftDown() || !mouseJustPressed || UnitAutomation.paused()) return;
 
         Seq<BuildPlan> selectPlans = control.input.selectPlans;
         if(selectPlans.isEmpty()) return;
@@ -214,7 +219,7 @@ public class AutoBuildSchematicFeature implements Feature{
         }
         syncKnownPlans();
 
-        if(freshPlans.isEmpty() || !shiftDown() || net.client()) return;
+        if(freshPlans.isEmpty() || !shiftDown() || net.client() || UnitAutomation.paused()) return;
         // Shift-цепочка мостов (обход препятствий) строится самим игроком, пока автопостройка сидит на том же Shift; перебиндишь - будет уходить помощникам
         if(control.input.bridgePathLine && sharesShift()) return;
         //то же, что в update(): планы берёт процессорная автопостройка (она сама вынет их из очереди игрока)
@@ -243,7 +248,8 @@ public class AutoBuildSchematicFeature implements Feature{
 
         candidates.clear();
         player.team().data().units.each(u -> {
-            if(u.isCommandable() && u.controller() instanceof CommandAI ai && ai.currentCommand() == UnitCommand.assistCommand){
+            if(u.isCommandable() && u.controller() instanceof CommandAI ai && ai.currentCommand() == UnitCommand.assistCommand
+                && !UnitAutomation.teammates(u.id)){
                 candidates.add(u);
             }
         });
@@ -268,6 +274,7 @@ public class AutoBuildSchematicFeature implements Feature{
         if(unitIds.size > 0){
             Call.setUnitCommand(player, unitIds.toArray(), UnitCommand.rebuildCommand);
             for(int i = 0; i < unitIds.size; i++) managedUnits.add(unitIds.get(i));
+            dispatchedAt = Time.millis();
         }
 
         ui.showInfoToast(Core.bundle.format("qol.auto-build-schematic.queued", queued, unitIds.size), 3f);
@@ -289,13 +296,24 @@ public class AutoBuildSchematicFeature implements Feature{
 
         if(!pendingTargets.isEmpty()) return;
 
+        release();
+    }
+
+    /** Общий выключатель юнит-автоматики: забыть задание и вернуть помощников на «помогать». */
+    void standDown(){
+        pendingTargets.clear();
+        release();
+    }
+
+    /** Вернуть на «помогать» тех, кого отправляли мы и кто всё ещё на «восстанавливать». */
+    private void release(){
         IntSeq ids = new IntSeq();
         for(IntSet.IntSetIterator it = managedUnits.iterator(); it.hasNext;){
             int id = it.next();
             Unit u = Groups.unit.getByID(id);
-            if(u != null && u.isValid() && u.team == player.team()
-                && u.controller() instanceof CommandAI ai && ai.currentCommand() == UnitCommand.rebuildCommand){
+            if(UnitAutomation.stillOurs(u, UnitCommand.rebuildCommand, dispatchedAt, COMMAND_SYNC_GRACE_MS)){
                 ids.add(id);
+                UnitAutomation.handedBack(id);
             }
         }
         if(ids.size > 0) Call.setUnitCommand(player, ids.toArray(), UnitCommand.assistCommand);

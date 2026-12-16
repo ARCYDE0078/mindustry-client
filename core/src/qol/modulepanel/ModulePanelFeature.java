@@ -47,6 +47,8 @@ public class ModulePanelFeature implements Feature{
         //кнопки самого клиента: у них нет своего окна модуля, но на панели они нужны (настройки, список хоткеев)
         ModuleActions.action(CLIENT, "client-settings", "qol.module-panel.client.settings", Icon.settings, null, () -> ui.settings.show());
         ModuleActions.action(CLIENT, "client-hotkeys", "qol.module-panel.client.hotkeys", Icon.book, null, sonkaextras.hotkeys.HotkeysDialog::open);
+        ModuleActions.toggle(CLIENT, "client-unitauto", "client.sonka.unitauto.button", Icon.cancel,
+            qol.core.UnitAutomation::paused, null, qol.core.UnitAutomation::toggle);
         //кнопки модов без собственной панели (MI2U: Sync/DG/RB/быстрые переключатели, Testing Utils) и свои команды игрока
         ModBridgeActions.init();
         CustomCommands.init();

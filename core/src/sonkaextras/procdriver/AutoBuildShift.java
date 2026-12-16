@@ -1,5 +1,6 @@
 package sonkaextras.procdriver;
 
+import qol.core.UnitAutomation;
 import arc.*;
 import arc.input.*;
 import arc.math.*;
@@ -75,7 +76,7 @@ public final class AutoBuildShift{
 
     /** Процессор, которому отдать планы; null - некому (нет роли / на паузе / проиграл конфликт / выключено). */
     static LogicBuild target(Seq<BuildPlan> plans){
-        if(!enabled() || player == null || player.team() == null) return null;
+        if(!enabled() || UnitAutomation.paused() || player == null || player.team() == null) return null;
 
         //центр планов (в тайлах); без планов - позиция игрока
         float cx = 0f, cy = 0f;

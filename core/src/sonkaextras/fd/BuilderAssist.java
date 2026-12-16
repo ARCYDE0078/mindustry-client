@@ -50,6 +50,7 @@ public final class BuilderAssist{
         Events.run(Trigger.update, () -> {
             if(timer.get(intervalTicks)) tick();
         });
+        UnitAutomation.onPauseLast(BuilderAssist::standDown); // у нас самая ранняя команда юнита: возвращаем последними
     }
 
     public static boolean enabled(){
@@ -87,7 +88,7 @@ public final class BuilderAssist{
 
     /** Один проход: подчистить умерших, отдать назад лишнее или взять новых. Вызывается раз в {@link #intervalTicks}. */
     static void tick(){
-        if(!state.isGame() || player == null) return;
+        if(!state.isGame() || player == null || UnitAutomation.paused()) return;
         prune();
         if(enabled()){
             release(false); // типы, выключенные в окне
@@ -122,6 +123,10 @@ public final class BuilderAssist{
         IntSeq send = new IntSeq();
         for(Unit u : Groups.unit){
             if(!managed(u) || manual.contains(u.id) || !(u.controller() instanceof CommandAI ai)) continue;
+            if(UnitAutomation.teammates(u.id)){
+                taken.remove(u.id); // юнит тиммейта: забываем без приказов
+                continue;
+            }
 
             Taken was = taken.get(u.id);
             if(was != null){
@@ -152,6 +157,7 @@ public final class BuilderAssist{
             if(u != null && !all && allowed(u.type)) continue;
             done.add(e.key);
             if(u == null || !(u.controller() instanceof CommandAI ai) || ai.currentCommand() != UnitCommand.assistCommand) continue;
+            if(UnitAutomation.teammates(e.key)) continue;
             // юнита уже забрал Assist Split или другая фича - assist у него теперь её, не наш
             if(UnitClaims.isClaimed(u.id) || AssistShareFeature.managedExpected(u.id) != null) continue;
             back.get(e.value.before, IntSeq::new).add(e.key);
@@ -162,6 +168,24 @@ public final class BuilderAssist{
         }
         for(int i = 0; i < done.size; i++) taken.remove(done.get(i));
         if(all) manual.clear();
+    }
+
+    /**
+     * Общий выключатель юнит-автоматики: вернуть всем прежнюю команду. Зовётся после остальных фич, поэтому юнит,
+     * которого успел одолжить и тут же вернуть на «помогать» Assist Split или отзыв, тоже получает исходную команду.
+     */
+    static void standDown(){
+        ObjectMap<UnitCommand, IntSeq> back = new ObjectMap<>();
+        for(IntMap.Entry<Taken> e : taken){
+            Unit u = Groups.unit.getByID(e.key);
+            if(!UnitAutomation.stillOurs(u, UnitCommand.assistCommand, e.value.sentMs, graceMs)) continue;
+            back.get(e.value.before, IntSeq::new).add(e.key);
+        }
+        for(ObjectMap.Entry<UnitCommand, IntSeq> e : back){
+            UnitCommand command = e.key;
+            e.value.chunked(1000, ids -> Call.setUnitCommand(player, ids, command));
+        }
+        taken.clear();
     }
 
     /** Окно «какие типы помогают»: открывается кнопкой в окне функций клиента. */

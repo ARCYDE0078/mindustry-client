@@ -372,6 +372,7 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
             if(unit != null && unit.team == player.team()){
                 //sonka: метка «кто двигал» над юнитом (sonkaextras.LastController) - RTS-приказ пачкой
                 sonkaextras.LastController.record(player, unit);
+                qol.core.UnitAutomation.commanded(player, unit); //sonka: юнит тиммейта - наша автоматика его не трогает
 
                 if(unit.controller() instanceof CommandAI ai){
                     //implicitly order it to move
@@ -465,6 +466,7 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
             if(unit != null && unit.team == player.team() && unit.controller() instanceof CommandAI ai && unit.type.allowCommand(unit, command)){
                 //sonka: метка «кто двигал» (sonkaextras.LastController) - смена команды тоже приказ
                 sonkaextras.LastController.record(player, unit);
+                qol.core.UnitAutomation.commanded(player, unit);
                 boolean reset = command.resetTarget || ai.currentCommand().resetTarget;
                 ai.command(command);
                 if(reset){
@@ -519,6 +521,7 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
                     ai.setStance(stance, !stance.toggle || enable);
                 }
                 unit.lastCommanded = player.coloredName();
+                qol.core.UnitAutomation.commanded(player, unit);
             }
         }
     }
@@ -899,6 +902,7 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
             //TODO range check for docking?
             var before = player.unit();
 
+            qol.core.UnitAutomation.commanded(player, unit);
             player.unit(unit);
 
             if(before != null){

@@ -23,6 +23,7 @@ import qol.core.Feature;
 import qol.core.ManualControl;
 import qol.core.SafeSettings;
 import qol.core.UnitClaims;
+import qol.core.UnitAutomation;
 import qol.minedefaults.MineDefaultsFeature;
 import qol.travelboost.TravelBoostFeature;
 
@@ -149,6 +150,7 @@ public class AssistShareFeature implements Feature{
             scanTimer = 0f;
         });
         Events.run(Trigger.update, this::update);
+        UnitAutomation.onPause(this::releaseAll);
     }
 
     @Override
@@ -184,9 +186,10 @@ public class AssistShareFeature implements Feature{
         assistIds.clear();
         for(IntIntMap.Entry entry : assignedPlayer){
             Unit u = Groups.unit.getByID(entry.key);
-            if(parked.contains(entry.key) && u != null && u.isValid() && u.team == player.team()
-                && u.controller() instanceof CommandAI ai && ai.currentCommand() == UnitCommand.moveCommand){
+            if(parked.contains(entry.key) && UnitAutomation.stillOurs(u, UnitCommand.moveCommand,
+                lastCommandSent.get(entry.key, 0L), COMMAND_SYNC_GRACE_MS)){
                 assistIds.add(entry.key);
+                UnitAutomation.handedBack(entry.key);
             }
             if(!borrowed.contains(entry.key)) UnitClaims.release(entry.key);
         }
@@ -210,7 +213,7 @@ public class AssistShareFeature implements Feature{
     }
 
     void update(){
-        if(!state.isGame() || player == null || player.team().data() == null) return;
+        if(!state.isGame() || UnitAutomation.paused() || player == null || player.team().data() == null) return;
 
         scanTimer += Time.delta;
         if(scanTimer < SCAN_INTERVAL_TICKS) return;
@@ -253,7 +256,7 @@ public class AssistShareFeature implements Feature{
                 continue;
             }
             //ручной приказ (в т.ч. повторный assist/move, неотличимый по команде) - отпускаем на время таймера
-            if(ManualControl.isRecent(entry.key, manualHoldMs())){
+            if(ManualControl.isRecent(entry.key, manualHoldMs()) || UnitAutomation.teammates(entry.key)){
                 dropIds.add(entry.key);
                 continue;
             }
@@ -293,7 +296,7 @@ public class AssistShareFeature implements Feature{
             if(ai.currentCommand() != UnitCommand.assistCommand) return;
             if(assignedPlayer.containsKey(u.id)) return;
             //игрок только что сам дал этому юниту assist - не подхватываем и не паркуем до истечения таймера
-            if(ManualControl.isRecent(u.id, manualHoldMs())) return;
+            if(ManualControl.isRecent(u.id, manualHoldMs()) || UnitAutomation.teammates(u.id)) return;
 
             //team data and Groups.unit's id map CAN disagree on this client (fog server + foo's
             //client's own unit caching): a unit present in data().units may not resolve via

@@ -31,6 +31,7 @@ import mindustry.world.blocks.units.RepairTower;
 import mindustry.world.blocks.units.RepairTurret;
 import mindustry.world.meta.BlockFlag;
 import qol.core.ManualControl;
+import qol.core.UnitAutomation;
 
 import static mindustry.Vars.*;
 
@@ -264,6 +265,14 @@ public final class TurretDrain{
         if(headless) return;
         Events.run(Trigger.update, TurretDrain::update);
         Events.on(WorldLoadEvent.class, e -> reset());
+        UnitAutomation.onPause(TurretDrain::standDown);
+    }
+
+    /** Общий выключатель юнит-автоматики: выключить режим и остановить отряд прямо сейчас. */
+    static void standDown(){
+        if(!active && !wasActive) return;
+        active = wasActive = false;
+        release();
     }
 
     public static boolean enabled(){
@@ -281,6 +290,10 @@ public final class TurretDrain{
             return false;
         }
         if(player == null || !state.isGame()) return false;
+        if(UnitAutomation.paused()){
+            if(ui != null) ui.showInfoFade(Core.bundle.get("client.sonka.unitauto.blocked"));
+            return false;
+        }
 
         int n = capture();
         if(n == 0){
@@ -410,6 +423,7 @@ public final class TurretDrain{
         for(Unit u : selection()){
             if(u == null || !u.isValid() || u.team != player.team() || !(u.controller() instanceof CommandAI)) continue;
             squad.put(u.id, new Member());
+            UnitAutomation.reclaim(u.id); //выделил и включил режим сам - юниты наши, даже если раньше ими водил тиммейт
         }
         return squad.size;
     }
@@ -419,11 +433,16 @@ public final class TurretDrain{
         tmpIds.clear();
         for(var e : squad){
             Unit u = Groups.unit.getByID(e.key);
-            if(u == null || !u.isValid() || !(u.controller() instanceof CommandAI) || ManualControl.markedSince(e.key, e.value.joinedAt)){
+            if(u == null || !u.isValid() || !(u.controller() instanceof CommandAI ai) || ManualControl.markedSince(e.key, e.value.joinedAt)){
                 tmpIds.add(e.key);
+            }else if(UnitAutomation.teammates(e.key)){
+                tmpIds.add(e.key);
+                //наш патруль иначе остался бы висеть и водил бы юнита туда-сюда по приказу тиммейта
+                if(e.value.sentAt != 0 && ai.hasStance(UnitStance.patrol)) patrolOff.add(e.key);
             }
         }
         for(int i = 0; i < tmpIds.size; i++) squad.remove(tmpIds.get(i));
+        flushPatrol();
     }
 
     /** Выключение режима: останавливаем тех, кому что-то отправляли (и снимаем патруль, если он был). */
@@ -436,7 +455,8 @@ public final class TurretDrain{
             Unit u = Groups.unit.getByID(e.key);
             if(u == null || !u.isValid() || !(u.controller() instanceof CommandAI ai)) continue;
             if(ai.hasStance(UnitStance.patrol)) patrolOff.add(e.key);
-            tmpIds.add(e.key);
+            //«стоп» сбил бы приказ того, кто уже водит юнита сам
+            if(!UnitAutomation.teammates(e.key) && !ManualControl.markedSince(e.key, e.value.joinedAt)) tmpIds.add(e.key);
         }
         if(patrolOff.size > 0) sendStance(patrolOff, UnitStance.patrol, false);
         if(tmpIds.size > 0) sendStance(tmpIds, UnitStance.stop, true);

@@ -77,6 +77,8 @@ hdr:qol-copy-anywhere-enabled-header
 
 # ───────────────────────── Автоматика ─────────────────────────
 [fn-auto]
+key:sonka-unitauto-paused
+key:sonka-unit-teammate-priority
 sec:automation
 sec:autotransfer
 key:automineonpause*

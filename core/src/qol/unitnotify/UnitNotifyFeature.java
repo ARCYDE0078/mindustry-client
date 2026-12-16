@@ -35,6 +35,7 @@ import mindustry.world.blocks.defense.turrets.ItemTurret;
 import mindustry.world.blocks.defense.turrets.Turret;
 import mindustry.world.blocks.logic.LogicBlock.LogicBuild;
 import mindustry.world.blocks.storage.CoreBlock.CoreBuild;
+import qol.core.UnitAutomation;
 import qol.core.ButtonSetting;
 import qol.core.Feature;
 import qol.core.SafeSettings;
@@ -246,12 +247,12 @@ public class UnitNotifyFeature implements Feature{
 
         //keyTap, не keyDown: команда - это сетевой пакет, а с keyDown он уходил КАЖДЫЙ кадр, пока клавиша зажата
         if(Core.input.keyTap(polyHeal)){
-            player.team().data().units.each(u -> u.isCommandable() && u.type == UnitTypes.poly, u -> tempIDs.add(u.id));
+            player.team().data().units.each(u -> u.isCommandable() && u.type == UnitTypes.poly && !UnitAutomation.teammates(u.id), u -> tempIDs.add(u.id));
             Call.setUnitCommand(player, tempIDs.toArray(), UnitCommand.repairCommand);
         }
         if(Core.input.keyTap(polyHelpPlayer)){
             tempIDs.clear();
-            player.team().data().units.each(u -> u.isCommandable() && u.type == UnitTypes.poly, u -> tempIDs.add(u.id));
+            player.team().data().units.each(u -> u.isCommandable() && u.type == UnitTypes.poly && !UnitAutomation.teammates(u.id), u -> tempIDs.add(u.id));
             Call.setUnitCommand(player, tempIDs.toArray(), UnitCommand.assistCommand);
         }
 

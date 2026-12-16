@@ -350,7 +350,7 @@ public final class AutoBuildJob{
      * @return код процессора (всегда тот же объект, пока пачку не пора менять)
      */
     public String update(Team team){
-        if(paused) return idle();
+        if(paused || qol.core.UnitAutomation.paused()) return idle(); // общий выключатель юнит-автоматики
         float now = Time.time;
 
         if(now - lastRefresh >= REFRESH_TICKS){
