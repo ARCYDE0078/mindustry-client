@@ -97,6 +97,8 @@ public enum EditorTool{
     fill(KeyCode.g, "replaceall", "fillteams", "fillerase", "fillcliffs", "fillunderliquid", "fillotherlayer", "fillcliffsfloor"){
         {
             edit = true;
+            //sonka: последние два режима добавил клиент
+            if(mindustry.client.VanillaLook.on) altModes = java.util.Arrays.copyOf(altModes, 5);
         }
 
         IntSeq stack = new IntSeq();
@@ -369,7 +371,7 @@ public enum EditorTool{
     public static final EditorTool[] all = values();
 
     /** All the internal alternate placement modes of this tool. */
-    public final String[] altModes;
+    public String[] altModes;
     /** Key to activate this tool. */
     public KeyCode key = KeyCode.unset;
     /** The current alternate placement mode. -1 is the standard mode, no changes.*/

@@ -70,6 +70,7 @@ public class ImpactReactor extends PowerGenerator{
     @Override
     public void drawPlace(int x, int y, int rotation, boolean valid) {
         super.drawPlace(x, y, rotation, valid);
+        if(mindustry.client.VanillaLook.on) return;
         float wx = x * tilesize + offset, wy = y * tilesize + offset;
         if (state.rules.reactorExplosions) {
             Drawf.dashCircle(wx, wy, explosionRadius * tilesize, Color.coral);

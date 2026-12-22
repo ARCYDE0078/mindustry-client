@@ -138,7 +138,7 @@ public class MessageBlock extends Block{
                     a.setMaxLength(maxTextLength);
                     dialog.cont.row();
                     dialog.cont.label(() -> a.getText().length() + " / " + maxTextLength).color(Color.lightGray);
-                    dialog.buttons.button("Use for chat verification", () -> {
+                    if(!mindustry.client.VanillaLook.on) dialog.buttons.button("Use for chat verification", () -> {
                         configure(ClientVars.MESSAGE_BLOCK_PREFIX);
                         dialog.hide();
                     }).size(150f, 60f);

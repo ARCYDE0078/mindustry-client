@@ -71,7 +71,7 @@ public class ThermalGenerator extends PowerGenerator{
         super.drawPlace(x, y, rotation, valid);
 
         if(displayEfficiency){
-            drawPlaceText(Core.bundle.formatFloat("bar.powerbalance", powerProduction * sumAttribute(attribute, x, y) * 60, 1), x, y, valid);
+            drawPlaceText(mindustry.client.VanillaLook.on ? Core.bundle.formatFloat("bar.efficiency", sumAttribute(attribute, x, y) * 100 * displayEfficiencyScale, 1) : Core.bundle.formatFloat("bar.powerbalance", powerProduction * sumAttribute(attribute, x, y) * 60, 1), x, y, valid);
         }
     }
 

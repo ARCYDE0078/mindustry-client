@@ -106,6 +106,11 @@ public class DesktopInput extends InputHandler{
 
     @Override
     public void buildUI(Group group){
+        //sonka: в ванильном виде подсказки и управление схемой - ровно как в игре, без клиентских строк
+        if(VanillaLook.on){
+            buildVanillaUI(group);
+            return;
+        }
         //various hints
         group.fill(t -> {
             t.bottom();
@@ -192,6 +197,54 @@ public class DesktopInput extends InputHandler{
         });
     }
 
+    /** sonka: копия ванильного buildUI (160.8). */
+    private void buildVanillaUI(Group group){
+        Boolp showHint = () -> ui.hudfrag.shown() && Core.settings.getBool("hints") && selectPlans.isEmpty() && !player.dead() &&
+            (!isBuilding && !Core.settings.getBool("buildautopause") || player.unit().isBuilding() || !player.dead() && !player.unit().spawnedByCore());
+
+        //building and respawn hints
+        group.fill(t -> {
+            t.color.a = 0f;
+            t.visible(() -> (t.color.a = Mathf.lerpDelta(t.color.a, Mathf.num(showHint.get()), 0.15f)) > 0.001f);
+            t.bottom();
+            t.table(Styles.black6, b -> {
+                StringBuilder str = new StringBuilder();
+                b.defaults().left();
+                b.label(() -> {
+                    if(!showHint.get()) return str;
+                    str.setLength(0);
+                    if(!isBuilding && !Core.settings.getBool("buildautopause") && !player.unit().isBuilding()){
+                        str.append(Core.bundle.format("enablebuilding", Binding.pauseBuilding.value.key.toString()));
+                    }else if(player.unit().isBuilding()){
+                        str.append(Core.bundle.format(isBuilding ? "pausebuilding" : "resumebuilding", Binding.pauseBuilding.value.key.toString()))
+                            .append("\n").append(Core.bundle.format("cancelbuilding", Binding.clearBuilding.value.key.toString()))
+                            .append("\n").append(Core.bundle.format("selectschematic", Binding.schematicSelect.value.key.toString()));
+                    }
+                    if(!player.dead() && !player.unit().spawnedByCore()){
+                        str.append(str.length() != 0 ? "\n" : "").append(Core.bundle.format("respawn", Binding.respawn.value.key.toString()));
+                    }
+                    return str;
+                }).style(Styles.outlineLabel);
+            }).margin(10f);
+        });
+
+        //schematic controls
+        group.fill(t -> {
+            t.visible(() -> ui.hudfrag.shown() && lastSchematic != null && !selectPlans.isEmpty());
+            t.bottom();
+            t.table(Styles.black6, b -> {
+                b.defaults().left();
+                b.label(() -> Core.bundle.format("schematic.flip",
+                    Binding.schematicFlipX.value.key.toString(),
+                    Binding.schematicFlipY.value.key.toString())).style(Styles.outlineLabel).visible(() -> Core.settings.getBool("hints"));
+                b.row();
+                b.table(a -> {
+                    a.button("@schematic.add", Icon.save, this::showSchematicSave).colspan(2).size(250f, 50f).disabled(f -> lastSchematic == null || lastSchematic.file != null);
+                });
+            }).margin(6f);
+        });
+    }
+
     @Override
     public void drawTop(){
         if(cursorType != SystemCursor.arrow && scene.hasMouse()){
@@ -208,7 +261,7 @@ public class DesktopInput extends InputHandler{
         }
         //draw break selection
         if(mode == breaking){
-            drawBreakSelection(selectX, selectY, cursorX, cursorY, /*!(Core.input.keyDown(Binding.schematicSelect) && schemX != -1 && schemY != -1) ? maxLength :*/ Vars.maxSchematicSize, false);
+            drawBreakSelection(selectX, selectY, cursorX, cursorY, VanillaLook.on && !(Core.input.keyDown(Binding.schematicSelect) && schemX != -1 && schemY != -1) ? maxLength : Vars.maxSchematicSize, false);
         }
         //draw dequeueing selection
         if (mode == dequeue){
@@ -362,8 +415,8 @@ public class DesktopInput extends InputHandler{
         if(SchemeInput.altCombo(this)) return; //scheme-size: Alt-комбо идут до ванильного ввода, иначе тот же keyTap сработает дважды
         super.update();
 
-        if(Core.input.keyTap(Binding.playerList) && (scene.getKeyboardFocus() == null || scene.getKeyboardFocus().isDescendantOf(ui.listfrag.content) || scene.getKeyboardFocus().isDescendantOf(ui.minimapfrag.elem))){
-            Core.settings.getBoolOnce("playerlist-spectate-moved", () ->
+        if((!VanillaLook.on || net.active()) && Core.input.keyTap(Binding.playerList) && (scene.getKeyboardFocus() == null || scene.getKeyboardFocus().isDescendantOf(ui.listfrag.content) || scene.getKeyboardFocus().isDescendantOf(ui.minimapfrag.elem))){
+            if(!VanillaLook.on) Core.settings.getBoolOnce("playerlist-spectate-moved", () ->
                 ui.showOkText("Spectate", "The spectate button has moved. Spectate a player by clicking the image of their unit.\nThis is where it is in vanilla. Use the setting \"Outline player units in player list\" for the old visual style.", () -> {})
             );
             ui.listfrag.toggle();
@@ -401,7 +454,7 @@ public class DesktopInput extends InputHandler{
                 settings.put("assumeunstrict", !settings.getBool("assumeunstrict"));
             }
 
-            if(!(commandMode && (Core.input.keyDown(Binding.selectUnitTypeModifier) || Core.input.alt()) && selectedUnits.any())){
+            if(!(commandMode && (Core.input.keyDown(Binding.selectUnitTypeModifier) || (Core.input.alt() && !VanillaLook.on)) && selectedUnits.any())){
 
                 if(input.keyTap(Binding.invisibleAirUnits)) hidingAirUnits ^= true;
                 else if(input.keyTap(Binding.invisibleUnits)){
@@ -571,7 +624,7 @@ public class DesktopInput extends InputHandler{
             }
         }
 
-        shouldShoot = !locked;
+        shouldShoot = !locked && (!mindustry.client.VanillaLook.on || (!scene.hasMouse() && !state.isEditor()));
         Tile cursor = tileAt(Core.input.mouseX(), Core.input.mouseY());
 
         if(!locked && block == null && !scene.hasField() && !scene.hasDialog() &&
@@ -587,7 +640,7 @@ public class DesktopInput extends InputHandler{
         }
 
         //validate commanding units
-        selectedUnits.removeAll(u -> /*!u.allowCommand() || */ u.isPlayer() || !u.isValid() || u.team != player.team());
+        selectedUnits.removeAll(u -> (mindustry.client.VanillaLook.on && !u.allowCommand()) || u.isPlayer() || !u.isValid() || u.team != player.team());
 
         if(commandMode && !scene.hasField() && !scene.hasDialog()){
             if(!(input.keyDown(Binding.selectUnitTypeModifier) && selectedUnits.any())){
@@ -800,7 +853,7 @@ public class DesktopInput extends InputHandler{
                 scene.add(table);
             }
 
-            if((input.keyDown(Binding.control) || input.shift()) && input.keyTap(Binding.select)){
+            if((input.keyDown(Binding.control) || (input.shift() && !VanillaLook.on)) && input.keyTap(Binding.select)){
                 Unit on = selectedUnit(true);
                 var build = selectedControlBuild();
                 boolean hidingAirUnits = ClientVars.hidingAirUnits;
@@ -887,7 +940,7 @@ public class DesktopInput extends InputHandler{
             }
         }
 
-        if(state.isGame() && !scene.hasDialog() && !scene.hasField() && !(commandMode && (input.keyDown(Binding.selectUnitTypeModifier) || input.alt()) && selectedUnits.any())){
+        if(state.isGame() && !scene.hasDialog() && !scene.hasField() && !(commandMode && (input.keyDown(Binding.selectUnitTypeModifier) || (input.alt() && !VanillaLook.on)) && selectedUnits.any())){
             if(Core.input.keyTap(Binding.minimap)) ui.minimapfrag.toggle();
             if(Core.input.keyTap(Binding.planetMap) && state.isCampaign()) ui.planet.toggle();
             if(Core.input.keyTap(Binding.research) && state.isCampaign()) ui.research.toggle();
@@ -1010,6 +1063,18 @@ public class DesktopInput extends InputHandler{
             ui.database.show();
         }).tooltip("@database");
 
+        //sonka: ванильный порядок кнопок: дерево, потом карта планеты (маркеров в игре нет)
+        if(VanillaLook.on){
+            table.button(Icon.tree, Styles.clearNonei, () -> {
+                ui.research.show();
+            }).visible(() -> state.isCampaign()).tooltip("@research");
+
+            table.button(Icon.map, Styles.clearNonei, () -> {
+                ui.planet.show();
+            }).visible(() -> state.isCampaign()).tooltip("@planetmap");
+            return;
+        }
+
         table.button(Icon.map, Styles.clearNonei, () -> {
             if (state.isCampaign() && !Vars.net.client()) ui.planet.show();
             else MarkerDialog.INSTANCE.show();
@@ -1091,7 +1156,7 @@ public class DesktopInput extends InputHandler{
         if(!Core.scene.hasKeyboard() && selectX == -1 && selectY == -1 && schemX != -1 && schemY != -1){
             if(Core.input.keyRelease(Binding.schematicSelect)){
                 //scheme-size port: F-selection honors the current schematic layer (buildings/floor/block/overlay/terrain)
-                lastSchematic = SchematicLayers.create(schemX, schemY, rawCursorX, rawCursorY, Core.input.alt() && state.rules.editor);
+                lastSchematic = SchematicLayers.create(schemX, schemY, rawCursorX, rawCursorY, Core.input.alt() && state.rules.editor && !VanillaLook.on);
                 //Ignore hidden blocks in editor mode; keep them for env-layer ("cursed") schematics too
                 useSchematic(lastSchematic, !state.rules.editor && SchematicLayers.layer == SchematicLayers.Layer.building);
                 if(selectPlans.isEmpty()){
@@ -1325,7 +1390,7 @@ public class DesktopInput extends InputHandler{
                 linePlans.clear();
                 Events.fire(new LineConfirmEvent());
             }else if(mode == breaking){ //touch up while breaking, break everything in selection
-                removeSelection(selectX, selectY, cursorX, cursorY, false, /*!Core.input.keyDown(Binding.schematicSelect) ? maxLength :*/ Vars.maxSchematicSize, isFreezeQueueing);
+                removeSelection(selectX, selectY, cursorX, cursorY, false, VanillaLook.on && !Core.input.keyDown(Binding.schematicSelect) ? maxLength : Vars.maxSchematicSize, isFreezeQueueing);
                 if(lastSchematic != null){
                     useSchematic(lastSchematic);
                     lastSchematic = null;

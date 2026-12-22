@@ -46,7 +46,8 @@ import static mindustry.client.ClientVars.*;
 import static mindustry.gen.Tex.*;
 
 public class HudFragment{
-    private static final float dsize = 78f, pauseHeight = 36f;
+    private static final float pauseHeight = 36f;
+    private static float dsize = 78f;
 
     public PlacementFragment blockfrag = new PlacementFragment();
     public CoreItemsDisplay coreItems = new CoreItemsDisplay();
@@ -256,6 +257,7 @@ public class HudFragment{
     }
 
     public void build(Group parent){
+        dsize = VanillaLook.on ? 65f : 78f;
         loadFavorites();
         //warn about guardian/boss waves
         Events.on(WaveEvent.class, e -> {
@@ -358,15 +360,26 @@ public class HudFragment{
             t.name = "minimap/position";
             //minimap
             //sonka: пер-панельный масштаб (см. sonkaextras.PanelScale) - живой слайдер в Sonka Extras
-            t.add(new sonkaextras.PanelScale(new Minimap(), Align.topRight, sonkaextras.PanelScale.setting(sonkaextras.PanelScale.MINIMAP_KEY))).name("minimap").top();
+            //sonka: в ванильном виде панели кладём без обёртки масштаба - она меняет раскладку (не растягивает содержимое)
+            t.add(VanillaLook.on ? new Minimap() : new sonkaextras.PanelScale(new Minimap(), Align.topRight, sonkaextras.PanelScale.setting(sonkaextras.PanelScale.MINIMAP_KEY))).name("minimap").top();
             t.row();
             //position
-            t.label(() -> player.tileX() + ", " + player.tileY() + "\n" + "[coral]" + World.toTile(Core.input.mouseWorldX()) + ", " + World.toTile(Core.input.mouseWorldY()))
-                .tooltip("Player Position\n[coral]Cursor Position")
-                .visible(() -> Core.settings.getBool("position"))
-                .style(Styles.outlineLabel)
-                .name("position").top().right().labelAlign(Align.right)
-                .colspan(2);
+            if(VanillaLook.on){
+                t.label(() ->
+                    (Core.settings.getBool("position") ? player.tileX() + "," + player.tileY() + "\n" : "") +
+                    (Core.settings.getBool("mouseposition") ? "[lightgray]" + World.toTile(Core.input.mouseWorldX()) + "," + World.toTile(Core.input.mouseWorldY()) : ""))
+                    .visible(() -> Core.settings.getBool("position") || Core.settings.getBool("mouseposition"))
+                    .touchable(Touchable.disabled)
+                    .style(Styles.outlineLabel)
+                    .name("position");
+            }else{
+                t.label(() -> player.tileX() + ", " + player.tileY() + "\n" + "[coral]" + World.toTile(Core.input.mouseWorldX()) + ", " + World.toTile(Core.input.mouseWorldY()))
+                    .tooltip("Player Position\n[coral]Cursor Position")
+                    .visible(() -> Core.settings.getBool("position"))
+                    .style(Styles.outlineLabel)
+                    .name("position").top().right().labelAlign(Align.right)
+                    .colspan(2);
+            }
             t.top().right();
         });
 
@@ -495,7 +508,8 @@ public class HudFragment{
             //sonka: пер-панельный масштаб top-left стека (statustable + панель режимов Foo + энергия
             //+ всё, что чужие моды доложат в "waves" - eui units table едет вместе с ним).
             //Обёртка внутри Stack: Stack растянет её на свой размер, контент прижмётся к topLeft
-            cont.stack(new sonkaextras.PanelScale(wavesMain = new Table(), Align.topLeft, sonkaextras.PanelScale.setting(sonkaextras.PanelScale.WAVES_KEY)), editorMain = new Table(), new Element(){
+            wavesMain = new Table();
+            cont.stack(VanillaLook.on ? wavesMain : new sonkaextras.PanelScale(wavesMain, Align.topLeft, sonkaextras.PanelScale.setting(sonkaextras.PanelScale.WAVES_KEY)), editorMain = new Table(), new Element(){
                 //this may seem insane, but adding an empty element of a specific height to this stack fixes layout issues on mobile.
 
                 {
@@ -517,20 +531,31 @@ public class HudFragment{
                 s.add(makeStatusTable()).grow().name("status");
 
                 var rightStyle = new ImageButtonStyle(){{
-                    up = wavepane;
-                    over = wavepane;
-                    disabled = wavepane;
+                    if(VanillaLook.on){
+                        over = buttonRightOver;
+                        down = buttonRightDown;
+                        up = buttonRight;
+                        disabled = buttonRightDisabled;
+                        imageDisabledColor = Color.clear;
+                        imageUpColor = Color.white;
+                    }else{
+                        up = wavepane;
+                        over = wavepane;
+                        disabled = wavepane;
+                    }
                 }};
 
                 // button to skip wave
-                s.button(Icon.play, rightStyle, 30f, () -> {
+                var skip = s.button(Icon.play, rightStyle, 30f, () -> {
                     if(!canSkipWave()) new Toast(1f).add("You tried and that's all that matters.");
                     else if(net.client() && player.admin){
                         Call.adminRequest(player, AdminAction.wave, null);
                     }else{
                         logic.skipWave();
                     }
-                }).growY().fillX().right().width(40f).name("skip").get().toBack();
+                }).growY().fillX().right().width(40f).name("skip");
+                if(VanillaLook.on) skip.disabled(b -> !canSkipWave());
+                skip.get().toBack();
             }).width(dsize * 5 + 4f).name("statustable");
 
             if(Core.settings.getBool("activemodesdisplay")){
@@ -577,15 +602,19 @@ public class HudFragment{
             wavesMain.row();
 
             // Power bar + payload + status effects display
-            var powerInfo = Core.settings.getBool("powerinfo", true);
-            var powPayStat = wavesMain.table(Tex.wavepane, st -> {
-                if (powerInfo) {
-                    PowerInfo.getBars(st);
-                    st.row();
-                }
-                addInfoTable(st.table().growX().get());
-            }).marginTop(6).marginBottom(3).growX().get();
-            powPayStat.visible(() -> powerInfo || !player.dead() && (player.unit() instanceof Payloadc p && p.payloadUsed() > 0 || player.unit().statusBits() != null && !player.unit().statusBits().isEmpty()));
+            if(VanillaLook.on){
+                addInfoTable(wavesMain.table().width(dsize * 5f + 4f).left().get());
+            }else{
+                var powerInfo = Core.settings.getBool("powerinfo", true);
+                var powPayStat = wavesMain.table(Tex.wavepane, st -> {
+                    if (powerInfo) {
+                        PowerInfo.getBars(st);
+                        st.row();
+                    }
+                    addInfoTable(st.table().growX().get());
+                }).marginTop(6).marginBottom(3).growX().get();
+                powPayStat.visible(() -> powerInfo || !player.dead() && (player.unit() instanceof Payloadc p && p.payloadUsed() > 0 || player.unit().statusBits() != null && !player.unit().statusBits().isEmpty()));
+            }
 
             editorMain.name = "editor";
 
@@ -606,9 +635,11 @@ public class HudFragment{
                     .size(45f).update(m -> m.getStyle().imageUp = (Core.settings.getBool("editor-blocks-shown") ? Icon.upOpen : Icon.downOpen));
 
                     //sonka: тумблер "в меню построек только разрешённые картой блоки" (запрещённые правилами прячутся)
-                    teams.button(Icon.filter, Styles.clearNoneTogglei, 33f, () -> Core.settings.put(PlacementFragment.editorAllowedOnlyKey, !Core.settings.getBool(PlacementFragment.editorAllowedOnlyKey, false)))
-                    .size(45f).margin(6f).tooltip("@editor.allowedonly")
-                    .update(m -> m.setChecked(Core.settings.getBool(PlacementFragment.editorAllowedOnlyKey, false)));
+                    if(!VanillaLook.on){
+                        teams.button(Icon.filter, Styles.clearNoneTogglei, 33f, () -> Core.settings.put(PlacementFragment.editorAllowedOnlyKey, !Core.settings.getBool(PlacementFragment.editorAllowedOnlyKey, false)))
+                        .size(45f).margin(6f).tooltip("@editor.allowedonly")
+                        .update(m -> m.setChecked(Core.settings.getBool(PlacementFragment.editorAllowedOnlyKey, false)));
+                    }
                 }).top().left().row();
 
                 t.collapser(this::addBlockSelection, () -> Core.settings.getBool("editor-blocks-shown"));
@@ -642,6 +673,20 @@ public class HudFragment{
                 IntFormat plans = new IntFormat("client.plans");
                 IntFormat configs = new IntFormat("client.configs");
                 IntFormat ratelimit = new IntFormat("client.ratelimit");
+
+                if(VanillaLook.on){
+                    info.label(() -> fps.get(Core.graphics.getFramesPerSecond())).left().style(Styles.outlineLabel).name("fps");
+                    info.row();
+                    if(android){
+                        info.label(() -> memnative.get((int)(Core.app.getJavaHeap() / 1024 / 1024), (int)(Core.app.getNativeHeap() / 1024 / 1024))).left().style(Styles.outlineLabel).name("memory2");
+                    }else{
+                        info.label(() -> mem.get((int)(Core.app.getJavaHeap() / 1024 / 1024))).left().style(Styles.outlineLabel).name("memory");
+                    }
+                    info.row();
+                    info.label(() -> ping.get(netClient.getPing())).visible(net::client).left().style(Styles.outlineLabel).name("ping").row();
+                    info.label(() -> tps.get(state.serverTps == -1 ? 60 : state.serverTps)).visible(net::client).left().style(Styles.outlineLabel).name("tps").row();
+                    return;
+                }
 
                 if(android){
                     info.label(() -> memnative.get((int)(Core.app.getJavaHeap() / 1024 / 1024), (int)(Core.app.getNativeHeap() / 1024 / 1024))).left().style(Styles.outlineLabel).name("memory2");
@@ -708,12 +753,16 @@ public class HudFragment{
             t.table(c -> {
                 //core items
                 //sonka: пер-панельный масштаб дисплея ресурсов ядра (см. sonkaextras.PanelScale)
-                c.top().collapser(col -> col.add(new sonkaextras.PanelScale(coreItems, Align.top, sonkaextras.PanelScale.setting(sonkaextras.PanelScale.COREITEMS_KEY))), () -> Core.settings.getBool("coreitems") && shown()).fillX().row();
+                if(VanillaLook.on){
+                    c.top().collapser(coreItems, () -> Core.settings.getBool("coreitems") && !mobile && shown()).fillX().row();
+                }else{
+                    c.top().collapser(col -> col.add(new sonkaextras.PanelScale(coreItems, Align.top, sonkaextras.PanelScale.setting(sonkaextras.PanelScale.COREITEMS_KEY))), () -> Core.settings.getBool("coreitems") && shown()).fillX().row();
+                }
 
                 float notifDuration = 240f;
 
                 Events.on(TeamCoreDamage.class, event -> {
-                    if (Time.timeSinceMillis(lastWarn) > 30_000) { // Prevent chat flooding
+                    if (!VanillaLook.on && Time.timeSinceMillis(lastWarn) > 30_000) { // Prevent chat flooding
                         NetClient.findCoords(ui.chatfrag.addMsg(Strings.format("[scarlet]Core under attack: (@, @)", event.core.x, event.core.y)));
                     }
                     lastWarn = Time.millis(); // Reset timer so that it sends 30s after the last core damage rather than every 30s FINISHME: Better way to do this?
@@ -747,6 +796,7 @@ public class HudFragment{
                 .touchable(Touchable.disabled)
                 .fillX()
                 .get().clicked(() -> {
+                    if(VanillaLook.on) return;
                     if (Time.timeSinceMillis(lastWarnClick) < 400)  Navigation.navigateTo(ClientVars.lastWarnPos.cpy().scl(tilesize));
                     else Spectate.INSTANCE.spectate(ClientVars.lastWarnPos.cpy().scl(tilesize));
                     lastWarnClick = Time.millis();
@@ -1182,7 +1232,7 @@ public class HudFragment{
             t.margin(0);
             t.clicked(() -> {
                 if(!player.dead() && mobile){
-                    mindustry.client.utils.AutoTransfer.returnHeldItemToCore();
+                    if(!VanillaLook.on) mindustry.client.utils.AutoTransfer.returnHeldItemToCore();
                     Call.unitClear(player);
                     control.input.recentRespawnTimer = 1f;
                     control.input.controlledType = null;
@@ -1191,7 +1241,7 @@ public class HudFragment{
             });
 
             float[] shield = {0}, shieldMax = {0};
-            t.addListener(new Tooltip(tooltip ->
+            if(!VanillaLook.on) t.addListener(new Tooltip(tooltip ->
                 tooltip.background(Styles.black6).margin(4f).label(() ->
                     player.dead() ? Strings.format("@: N/A", Core.bundle.get("stat.health")) :
                         shieldMax[0] > 0 || shield[0] > 0 ?
@@ -1205,7 +1255,9 @@ public class HudFragment{
                     .width(bw).growY().padRight(pad)
                 ),
                 new Table(tt -> // Shield
-                    tt.add(new SideBar(() -> player.dead() ? 0 : shield[0]/shieldMax[0], () -> true, true, 1/4f))
+                    tt.add(new SideBar(() -> player.dead() ? 0 : shield[0]/shieldMax[0], () -> true, true, VanillaLook.on ? 1f : 1/4f){{
+                        drawBack = VanillaLook.on; //в ванили щит закрывает полоску здоровья целиком
+                    }})
                     .width(bw).growY().padRight(pad).color(Pal.accent)
                     .visible(() -> {
                         if(player.dead()) return false;
@@ -1240,6 +1292,15 @@ public class HudFragment{
         boolean[] couldSkip = {true};
 
         lcell[0] = table.labelWrap(() -> {
+
+            if(VanillaLook.on){
+                boolean can = canSkipWave();
+                if(can != couldSkip[0]){
+                    lcell[0].padRight(can ? 8f : -42f);
+                    table.invalidateHierarchy();
+                    couldSkip[0] = can;
+                }
+            }
 
 //            //update padding depend on whether the button to the right is there
 //            boolean can = canSkipWave();
@@ -1312,7 +1373,7 @@ public class HudFragment{
             }
             builder.append("\n");
 
-            if(state.rules.attackMode){
+            if(!VanillaLook.on && state.rules.attackMode){
                 int sum = Math.max(state.teams.present.sum(t -> t.team != player.team() ? t.cores.size : 0), 1);
                 builder.append(sum > 1 ? enemycsf.get(sum) : enemycf.get(sum)).append("\n");
             }
@@ -1417,6 +1478,8 @@ public class HudFragment{
     }
 
     private boolean canSkipWave(){
+        //ванильный вид: пропуск волны только когда на поле никого, как в обычной игре
+        if(VanillaLook.on) return state.rules.waves && state.rules.waveSending && ((net.server() || player.admin) || !net.active()) && state.enemies == 0 && !spawner.isSpawning();
         return state.rules.waves && (state.rules.winWave <= 0 || state.wave < state.rules.winWave) && (net.server() || !net.active() || player.admin) /* && state.enemies == 0 && !spawner.isSpawning() */;
     }
 

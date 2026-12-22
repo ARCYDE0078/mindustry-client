@@ -349,12 +349,14 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
 
     /** sonka: переключатель свободной камеры (то же делает Binding.planetFreeCam). */
     void addFreeCam(){
+        if(mindustry.client.VanillaLook.on) return;
         buttons.button(Icon.eye, Styles.squareTogglei, this::toggleFreeCam).size(54f)
             .update(b -> b.setChecked(freeCam)).visible(() -> mode != planetLaunch).pad(2).bottom().tooltip("@client.sonka.freecam");
     }
 
     /** sonka: профили кампании (sonkaextras.campaign) - рядом с техдеревом, тоже только в режиме look. */
     void addProfiles(){
+        if(mindustry.client.VanillaLook.on) return;
         buttons.button("@client.sonka.campaign.title", Icon.planet, () -> new sonkaextras.campaign.CampaignProfilesDialog().show())
             .size(200f, 54f).visible(() -> mode == look).pad(2).bottom();
     }

@@ -28,6 +28,8 @@ import java.util.*;
 
 public class Fonts{
     private static final String mainFont = "fonts/font.woff";
+    //sonka: font.woff форка пересохранён в FontForge (другие ширины цифр, строка 18px вместо 20) - ванильному виду нужен оригинал
+    private static final String vanillaFont = "fonts/font_vanilla.woff";
     private static final ObjectSet<String> unscaled = ObjectSet.with("iconLarge", "logic");
     private static ObjectIntMap<String> unicodeIcons = new ObjectIntMap<>();
     private static IntMap<String> unicodeToName = new IntMap<>();
@@ -236,7 +238,8 @@ public class Fonts{
     }
 
     public static TextureFilter getTextFilter(boolean linear){
-        return linear ? TextureFilter.linear : TextureFilter.nearest;
+        //sonka: в ванили шрифты всегда сглажены; клиентская галочка lineartext в ванильном виде скрыта и действовать не должна
+        return linear || mindustry.client.VanillaLook.on ? TextureFilter.linear : TextureFilter.nearest;
     }
 
     public static TextureFilter getTextFilter(){
@@ -269,6 +272,13 @@ public class Fonts{
                 parameter.fontParameters.packer = UI.packer;
                 return super.loadSync(manager, fileName, file, parameter);
             }
+
+            @Override
+            public Seq<AssetDescriptor> getDependencies(String fileName, Fi file, FreeTypeFontLoaderParameter parameter){
+                //sonka: подмена именно тут - в момент loadDefaultFont настройки ещё не прочитаны и VanillaLook.on ложен
+                if(mindustry.client.VanillaLook.on && mainFont.equals(parameter.fontFileName)) parameter.fontFileName = vanillaFont;
+                return super.getDependencies(fileName, file, parameter);
+            }
         });
 
         FreeTypeFontParameter param = new FreeTypeFontParameter(){{
@@ -279,7 +289,8 @@ public class Fonts{
 
         Core.assets.load("outline", Font.class, new FreeTypeFontLoaderParameter(mainFont, param)).loaded = t -> {
             Fonts.outline = t;
-            Fonts.outline.setFixedWidthGlyphs("0123456789");
+            //sonka: цифры одной ширины - правка клиента, в ванили у них свои ширины
+            if(!mindustry.client.VanillaLook.on) Fonts.outline.setFixedWidthGlyphs("0123456789");
         };
 
         Core.assets.load("tech", Font.class, new FreeTypeFontLoaderParameter("fonts/tech.ttf", new FreeTypeFontParameter(){{

@@ -618,7 +618,7 @@ public class Drawf{
 
     /** Draws text according to buildings */
     public static void planEfficiency(Block t, short tileX, short tileY, Color color, String text){
-        if(renderer.pixelator.enabled()) return;
+        if(mindustry.client.VanillaLook.on || renderer.pixelator.enabled()) return;
         Font font = Fonts.outline;
         boolean ints = font.usesIntegerPositions();
         font.setUseIntegerPositions(false);

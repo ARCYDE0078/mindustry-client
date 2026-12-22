@@ -54,7 +54,7 @@ public class LogicDialog extends BaseDialog{
             wasPortrait = Core.graphics.isPortrait();
         });
         hidden(() -> { // Foo: We allow viewing enemy logic so we have to check that it's not an enemy block. Additionally, holding shift discards changes.
-            if (!Core.input.shift() && (executor == null || executor.team == player.team() || !net.client())) consumer.get(canvas.save());
+            if ((!Core.input.shift() || mindustry.client.VanillaLook.on) && (executor == null || executor.team == player.team() || !net.client())) consumer.get(canvas.save());
         });
         onResize(() -> {
             if(wasRows != LCanvas.isCompact() || wasPortrait != Core.graphics.isPortrait()){
@@ -74,8 +74,11 @@ public class LogicDialog extends BaseDialog{
 
         add(canvas).grow().name("canvas");
         row();
-        add(suggestBar).growX().height(0f);
-        row();
+        //sonka: даже пустая строка отнимает у холста отступы ячейки (3 пикселя сдвига) - в ванильном виде подсказок нет
+        if(!mindustry.client.VanillaLook.on){
+            add(suggestBar).growX().height(0f);
+            row();
+        }
         add(buttons).growX().name("canvas");
         update(() -> sonkaextras.fd.LogicEditor.tick(canvas));
 
@@ -127,7 +130,8 @@ public class LogicDialog extends BaseDialog{
     private void setup(){
         buttons.clearChildren();
         buttons.defaults().size(160f, 64f);
-        buttons.button("@back", Icon.left, this::hide).name("back").update(b -> b.setText(Core.input.shift() ? "@research.discard" : "@back"));
+        var back = buttons.button("@back", Icon.left, this::hide).name("back");
+        if(!mindustry.client.VanillaLook.on) back.update(b -> b.setText(Core.input.shift() ? "@research.discard" : "@back"));
 
         buttons.button("@edit", Icon.edit, () -> {
             BaseDialog dialog = new BaseDialog("@editor.export");
@@ -192,12 +196,14 @@ public class LogicDialog extends BaseDialog{
             dialog.show();
         }).name("edit").disabled(t -> executor != null && executor.team != player.team() && net.client() && !state.isEditor());
 
-        buttons.button("@client.setupcomms", () -> {
-            ui.showConfirm("@client.setupcomms.confirm", () -> {
-                canvas.load(BlockCommunicationSystem.LOGIC_PREFIX);
-                hide();
-            });
-        }).disabled(t -> executor != null && executor.team != player.team() && net.client() && !state.isEditor());
+        if(!mindustry.client.VanillaLook.on){
+            buttons.button("@client.setupcomms", () -> {
+                ui.showConfirm("@client.setupcomms.confirm", () -> {
+                    canvas.load(BlockCommunicationSystem.LOGIC_PREFIX);
+                    hide();
+                });
+            }).disabled(t -> executor != null && executor.team != player.team() && net.client() && !state.isEditor());
+        }
 
         if(Core.graphics.isPortrait()) buttons.row();
 

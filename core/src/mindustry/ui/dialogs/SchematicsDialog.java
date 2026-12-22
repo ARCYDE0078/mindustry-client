@@ -57,6 +57,11 @@ public class SchematicsDialog extends BaseDialog{
     private final ItemSeq reusableItemSeq = new ItemSeq();
     private ScrollPane pane;
 
+    /** sonka: только заголовок, без клиентских кнопок и слушателей - для {@link VanillaSchematicsDialog}. */
+    protected SchematicsDialog(boolean vanilla){
+        super("@schematics");
+    }
+
     public SchematicsDialog(){
         super("@schematics");
 

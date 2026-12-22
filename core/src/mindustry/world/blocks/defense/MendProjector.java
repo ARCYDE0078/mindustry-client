@@ -89,7 +89,7 @@ public class MendProjector extends Block{
         super.setBars();
 
         // Some mods improperly extend MendProjector but do not extend MendBuild
-        if (newBuilding() instanceof MendBuild) addBar("progress", (MendBuild entity) -> new Bar("bar.progress", Pal.heal, () -> entity.charge / reload));
+        if (!mindustry.client.VanillaLook.on && newBuilding() instanceof MendBuild) addBar("progress", (MendBuild entity) -> new Bar("bar.progress", Pal.heal, () -> entity.charge / reload));
     }
 
     public class MendBuild extends Building implements Ranged{

@@ -172,7 +172,7 @@ public class CustomRulesDialog extends BaseDialog{
         check("@rules.schematic", b -> rules.schematicsAllowed = b, () -> rules.schematicsAllowed);
         check("@rules.coreincinerates", b -> rules.coreIncinerates = b, () -> rules.coreIncinerates);
         check("@rules.cleanupdeadteams", b -> rules.cleanupDeadTeams = b, () -> rules.cleanupDeadTeams, () -> rules.pvp);
-        check("@client.rules.coredestroyclear", b -> rules.coreDestroyClear = b, () -> rules.coreDestroyClear);
+        if(!mindustry.client.VanillaLook.on) check("@client.rules.coredestroyclear", b -> rules.coreDestroyClear = b, () -> rules.coreDestroyClear);
         check("@rules.disableworldprocessors", b -> rules.disableWorldProcessors = b, () -> rules.disableWorldProcessors);
         number("@rules.buildcostmultiplier", false, f -> rules.buildCostMultiplier = f, () -> rules.buildCostMultiplier, () -> !rules.infiniteResources);
         number("@rules.buildspeedmultiplier", f -> rules.buildSpeedMultiplier = f, () -> rules.buildSpeedMultiplier, 0.001f, 50f);
@@ -195,7 +195,7 @@ public class CustomRulesDialog extends BaseDialog{
         check("@rules.hidebannedblocks", b -> rules.hideBannedBlocks = b, () -> rules.hideBannedBlocks);
         check("@bannedblocks.whitelist", b -> rules.blockWhitelist = b, () -> rules.blockWhitelist);
         // FINISHME: Update for v8, use `client.revealedblocks` as key, rename revealedBlocks variable
-        main.button("@revealedblocks", () -> revealedBlocks.show(rules.revealedBlocks)).left().width(300f).row();
+        if(!mindustry.client.VanillaLook.on) main.button("@revealedblocks", () -> revealedBlocks.show(rules.revealedBlocks)).left().width(300f).row();
 
         category("unit");
         check("@rules.unitcapvariable", b -> rules.unitCapVariable = b, () -> rules.unitCapVariable);

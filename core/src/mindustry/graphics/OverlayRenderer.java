@@ -164,6 +164,7 @@ public class OverlayRenderer{
         Sized select = input.selectedUnit();
         if(select == null) select = input.selectedControlBuild();
         if(!Core.input.keyDown(Binding.control) || input.block != null || input.selectPlans.any()) select = null; // со схемой/блоком Ctrl - это постройка, а не вселение
+        if(mindustry.client.VanillaLook.on && !state.rules.possessionAllowed) select = null;
 
         unitFade = Mathf.lerpDelta(unitFade, Mathf.num(select != null), 0.1f);
 
@@ -246,7 +247,17 @@ public class OverlayRenderer{
         Lines.stroke(2f);
         Draw.color(Color.gray, Color.lightGray, Mathf.absin(Time.time, 8f, 1f));
 
-        if(state.hasSpawns() || state.hasSector() && state.getSector().vulnerable()){
+        if(mindustry.client.VanillaLook.on){
+            //как в ванили: кольцо зоны высадки видно только рядом с ней
+            if(state.hasSpawns()){
+                for(Tile tile : spawner.getSpawns()){
+                    if(tile.within(player.x, player.y, state.rules.dropZoneRadius + spawnerMargin)){
+                        Draw.alpha(Mathf.clamp(1f - (player.dst(tile) - state.rules.dropZoneRadius) / spawnerMargin));
+                        Lines.dashCircle(tile.worldx(), tile.worldy(), state.rules.dropZoneRadius);
+                    }
+                }
+            }
+        }else if(state.hasSpawns() || state.hasSector() && state.getSector().vulnerable()){
             Core.camera.bounds(Tmp.r1);
             boolean isBuilding = input.isBreaking() || input.isPlacing() || input.selectPlans.any() || Core.settings.getBool("alwaysshowdropzone", true);
             float r = state.rules.dropZoneRadius;
@@ -265,7 +276,7 @@ public class OverlayRenderer{
             Vec2 vec = Core.input.mouseWorld();
             Building build = world.buildWorld(vec.x, vec.y);
 
-            if(build != null /* && build.team == player.team() */){
+            if(build != null && (!mindustry.client.VanillaLook.on || build.team == player.team())){
                 build.drawSelect();
                 if(!build.enabled && build.block.drawDisabled){
                    build.drawDisabled();
@@ -282,7 +293,8 @@ public class OverlayRenderer{
 
         input.drawOverSelect();
 
-        if(ui.hudfrag.blockfrag.hover() instanceof Unit unit && unit.controller() instanceof LogicAI ai && ai.controller != null && ai.controller.isValid() && !hidingUnits && !(hidingAirUnits && unit.isFlying())){
+        if(ui.hudfrag.blockfrag.hover() instanceof Unit unit && unit.controller() instanceof LogicAI ai && ai.controller != null && ai.controller.isValid() && !hidingUnits && !(hidingAirUnits && unit.isFlying())
+            && (!mindustry.client.VanillaLook.on || state.isEditor() || !ai.controller.block.privileged)){
             var build = ai.controller;
             Drawf.square(build.x, build.y, build.block.size * tilesize/2f + 2f);
             if (Core.settings.getBool("tracelogicunits")) build.drawSelect();

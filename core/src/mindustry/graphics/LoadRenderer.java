@@ -186,8 +186,11 @@ public class LoadRenderer implements Disposable{
         Lines.poly(w/2, h/2, 4, rad);
         Lines.poly(w/2, h/2, 4, rad2);
 
-        if(assets.isLoaded("outline") && renderStencil){
-            Font font = assets.get("outline");
+        //sonka: в ванильном виде экран загрузки пишет ванильным шрифтом tech и не называет грузящиеся файлы
+        String loadFont = mindustry.client.VanillaLook.on ? "tech" : "outline";
+
+        if(assets.isLoaded(loadFont) && renderStencil){
+            Font font = assets.get(loadFont);
             font.getData().markupEnabled = true;
 
             int panei = 0;
@@ -470,16 +473,17 @@ public class LoadRenderer implements Disposable{
         Fill.square(w/2f, h/2f, bsize/3f, 45);
 
         //note for translators: this text is unreadable and for debugging/show anyway, so it's not translated
-        if(assets.isLoaded("outline")){
+        String textFont = mindustry.client.VanillaLook.on ? "tech" : "outline";
+        if(assets.isLoaded(textFont)){
             String name = assets.getCurrentLoading() != null ? assets.getCurrentLoading().fileName.toLowerCase() : null;
             if (name == null) synchronized (assets) {
                 name = Reflect.<Seq<AssetDescriptor>>get(assets, "loadQueue").first().fileName.toLowerCase();
             }
 
             String key = name.contains("script") ? "scripts" : name.contains("content") ? "content" : name.contains("mod") ? "mods" : name.contains("msav") ||
-            name.contains("maps") ? "map" : name.contains("ogg") || name.contains("mp3") ? "sound" : name.contains("png") ? "image" : name;
+            name.contains("maps") ? "map" : name.contains("ogg") || name.contains("mp3") ? "sound" : name.contains("png") ? "image" : mindustry.client.VanillaLook.on ? "system" : name;
 
-            Font font = assets.get("outline");
+            Font font = assets.get(textFont);
             font.getData().markupEnabled = true;
             font.setColor(Pal.accent);
             Draw.color(Color.black);

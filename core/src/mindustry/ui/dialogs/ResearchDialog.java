@@ -485,7 +485,7 @@ public class ResearchDialog extends BaseDialog{
                                 });
                             }
                         }else if(locked(node.node)){
-                            if (Core.input.shift()) ResearchAssistant.INSTANCE.queue(node, true);
+                            if (Core.input.shift() && !mindustry.client.VanillaLook.on) ResearchAssistant.INSTANCE.queue(node, true);
                             else if (canSpend(node.node)) spend(node.node);
                         }
                     });

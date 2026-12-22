@@ -5,6 +5,7 @@ import arc.scene.ui.layout.*
 import arc.struct.*
 import arc.util.*
 import mindustry.Vars.*
+import mindustry.client.*
 import mindustry.content.TechTree.*
 import mindustry.ctype.*
 import mindustry.game.*
@@ -18,6 +19,11 @@ object ResearchAssistant : Table() {
     private var autoResearch = Core.settings.getBool("autoresearch")
 
     init {
+        //sonka: в ванильном виде ни очереди исследований, ни автоисследования
+        if (!VanillaLook.on) listen()
+    }
+
+    private fun listen() {
         Events.on(EventType.ClientLoadEvent::class.java) { // FINISHME: Do on the unimportant work thread.
             ui.research.checkNodes(ui.research.root)
             switchTree() // Setup initial tree
@@ -40,6 +46,7 @@ object ResearchAssistant : Table() {
     }
 
     fun queue(node: TechTreeNode, tail: Boolean = true) {
+        if (VanillaLook.on) return
         if (queue.contains(node)) dequeue(node) // Requeue the node
         if (node.node.objectives.contains { !it.complete() }) return // Requirements not met
 
@@ -71,6 +78,7 @@ object ResearchAssistant : Table() {
 
     /** Called when adding or removing queued research */
     fun updateQueue(switched: Boolean = false) {
+        if (VanillaLook.on) return
         if (!switched) Core.settings.putJson("autoresearchqueue-${ui.research.root.node.name}", queue.map { it.node.content })
 
         top().right().clearChildren()

@@ -153,7 +153,51 @@ public class PlacementFragment{
         lastDisplayState = null;
     }
 
+    /** //sonka: ванильная пипетка для «ванильного вида»: только строитель, не видит сквозь туман, без подмен клиента. */
+    private boolean updateVanillaPick(InputHandler input){
+        Tile tile = world.tileWorld(Core.input.mouseWorldX(), Core.input.mouseWorldY());
+        if(tile == null || !Core.input.keyTap(Binding.pick) || !player.isBuilder() || Core.scene.hasDialog()) return false;
+
+        var build = tile.build;
+        if(build != null && build.inFogTo(player.team())) build = null;
+
+        Block tryBlock = build == null ? null : build instanceof ConstructBuild c ? c.current : build.block;
+        Object tryConfig = build == null || !build.block.copyConfig ? null : build.config();
+
+        for(BuildPlan req : player.unit().plans()){
+            if(!req.breaking && req.block.bounds(req.x, req.y, Tmp.r1).contains(Core.input.mouseWorld())){
+                tryBlock = req.block;
+                tryConfig = req.config;
+                break;
+            }
+        }
+
+        if(tryBlock == null && state.rules.editor){
+            tryBlock =
+                tile.block() != Blocks.air ? tile.block() :
+                tile.overlay() != Blocks.air ? tile.overlay() :
+                tile.floor() != Blocks.air ? tile.floor() : null;
+        }
+
+        if(tryBlock != null && build == null && tryConfig == null){
+            tryConfig = tryBlock.getConfig(tile);
+        }
+
+        if(tryBlock != null && ((tryBlock.isVisible() && unlocked(tryBlock)) || state.rules.editor)){
+            input.block = tryBlock;
+            tryBlock.lastConfig = tryConfig;
+            if(tryBlock.isVisible()){
+                currentCategory = input.block.category;
+            }
+            tryBlock.onPicked(tile);
+            return true;
+        }
+        return false;
+    }
+
     boolean updatePick(InputHandler input){
+        if(mindustry.client.VanillaLook.on) return updateVanillaPick(input);
+
         Tile tile = world.tileWorld(Core.input.mouseWorldX(), Core.input.mouseWorldY());
         if(tile != null && Core.input.keyTap(Binding.pick) && !Core.scene.hasDialog() /*&& player.isBuilder()*/){ //mouse eyedropper select
             var build = tile.build;
@@ -352,7 +396,7 @@ public class PlacementFragment{
             //в отдельную таблицу, а в full кладётся transform-обёртка; тело билдера не тронуто -
             //Cons ниже вызывается с той же таблицей под тем же именем frame
             Table frameTable = new Table();
-            full.add(new sonkaextras.PanelScale(frameTable, Align.bottomRight, sonkaextras.PanelScale.setting(sonkaextras.PanelScale.PALETTE_KEY)));
+            full.add(mindustry.client.VanillaLook.on ? frameTable : new sonkaextras.PanelScale(frameTable, Align.bottomRight, sonkaextras.PanelScale.setting(sonkaextras.PanelScale.PALETTE_KEY)));
             Cons<Table> buildFrame = frame -> {
 
                 //rebuilds the category table with the correct recipes
@@ -623,7 +667,7 @@ public class PlacementFragment{
 
                             u.clearChildren();
                             //sonka: фильтры выделения (sonkaextras.fd.RtsGroups) над списком команд
-                            sonkaextras.fd.RtsGroups.toolbar(u);
+                            if(!mindustry.client.VanillaLook.on) sonkaextras.fd.RtsGroups.toolbar(u);
                             var units = control.input.selectedUnits;
                             if(units.size > 0){
                                 usedCommands.clear();
@@ -702,7 +746,7 @@ public class PlacementFragment{
                                                         isRemovingUnits[0] ? Pal.remove : Color.valueOf("FFDF20")
                                                     : Color.white;
                                                 } else {
-                                                    color = hoveredCommand[0] != null &&
+                                                    color = !mindustry.client.VanillaLook.on && hoveredCommand[0] != null &&
                                                     type.panelCommands().contains(hoveredCommand[0], true) ? Pal.heal :
                                                     listener.isOver() ? Color.lightGray : Color.white;
                                                 }
@@ -768,7 +812,7 @@ public class PlacementFragment{
                                                 InputHandler.setUnitStanceChunked(units.mapInt(un -> un.id, un -> un.type.allowStance(un, stance)), stance, Core.input.modifierDown(Binding.enableStance) || !activeStances.get(stance.id));
                                             }).size(50f).tooltip(stance.localized(), true).get();
                                             button.update(() -> {
-                                                button.setColor(activeCommonStances.get(stance.id) ? Color.white : Pal.accentBack);
+                                                button.setColor(mindustry.client.VanillaLook.on || activeCommonStances.get(stance.id) ? Color.white : Pal.accentBack);
                                                 button.setChecked(activeStances.get(stance.id));
                                             });
 
@@ -779,21 +823,23 @@ public class PlacementFragment{
 
                                 //анти-сплэш построение: пока включено, приказ «двигаться» расставляет юнитов сотами
                                 //(sonkaextras.AntiSplash); та же настройка, что хоткей и пункт в Sonka Extras
-                                u.row();
-                                if(commands.size > 1 || stances.size > 1){
-                                    u.add(new Image(Tex.whiteui)).height(3f).color(Pal.gray).pad(7f).growX().row();
+                                if(!mindustry.client.VanillaLook.on){
+                                    u.row();
+                                    if(commands.size > 1 || stances.size > 1){
+                                        u.add(new Image(Tex.whiteui)).height(3f).color(Pal.gray).pad(7f).growX().row();
+                                    }
+                                    u.table(coms -> {
+                                        coms.left();
+                                        coms.button(Icon.grid, Styles.clearNoneTogglei, sonkaextras.AntiSplash::toggle)
+                                            .size(50f).tooltip(Core.bundle.get("client.sonka.antisplash.button"), true)
+                                            .with(b -> b.update(() -> b.setChecked(sonkaextras.AntiSplash.enabled())));
+                                        //«разряжать турели» (sonkaextras.TurretDrain): выбранные юниты по очереди заходят в зоны вражеских
+                                        //турелей и выходят обратно (ванильный патруль), пока те не опустеют; режим сессионный, не настройка
+                                        coms.button(Icon.turret, Styles.clearNoneTogglei, sonkaextras.TurretDrain::toggle)
+                                            .size(50f).tooltip(Core.bundle.get("client.sonka.turretdrain.button"), true)
+                                            .with(b -> b.update(() -> b.setChecked(sonkaextras.TurretDrain.enabled())));
+                                    }).fillX().padTop(4f).left();
                                 }
-                                u.table(coms -> {
-                                    coms.left();
-                                    coms.button(Icon.grid, Styles.clearNoneTogglei, sonkaextras.AntiSplash::toggle)
-                                        .size(50f).tooltip(Core.bundle.get("client.sonka.antisplash.button"), true)
-                                        .with(b -> b.update(() -> b.setChecked(sonkaextras.AntiSplash.enabled())));
-                                    //«разряжать турели» (sonkaextras.TurretDrain): выбранные юниты по очереди заходят в зоны вражеских
-                                    //турелей и выходят обратно (ванильный патруль), пока те не опустеют; режим сессионный, не настройка
-                                    coms.button(Icon.turret, Styles.clearNoneTogglei, sonkaextras.TurretDrain::toggle)
-                                        .size(50f).tooltip(Core.bundle.get("client.sonka.turretdrain.button"), true)
-                                        .with(b -> b.update(() -> b.setChecked(sonkaextras.TurretDrain.enabled())));
-                                }).fillX().padTop(4f).left();
                             }else{
                                 //sonka: пока эти наборы не пусты, update() перестраивает панель КАЖДЫЙ кадр, и кнопки фильтров
                                 //(RtsGroups) не успевают получить второй клик
@@ -801,7 +847,7 @@ public class PlacementFragment{
                                 usedStances.clear();
                                 commands.clear();
                                 stances.clear();
-                                if(control.input.commandBuildings.any()){
+                                if(control.input.commandBuildings.any() && !mindustry.client.VanillaLook.on){
                                     sonkaextras.fd.RtsGroups.fillBuildings(u);
                                 }else{
                                     u.add(Core.bundle.get("commandmode.nounits")).color(Color.lightGray).growX().center().labelAlign(Align.center).pad(6);
@@ -1047,9 +1093,12 @@ public class PlacementFragment{
         //if the mouse intersects the table or the UI has the mouse, no hovering can occur
         if(Core.scene.hasMouse(Core.input.mouseX(), Core.input.mouseY()) || topTable.hit(v.x, v.y, false) != null) return null;
 
-        if (!ClientVars.hidingUnits) {
+        if(mindustry.client.VanillaLook.on){
+            Unit own = Units.closestOverlap(player.team(), Core.input.mouseWorldX(), Core.input.mouseWorldY(), 5f, u -> !u.isLocal() && u.displayable());
+            if(own != null) return own;
+        }else if (!ClientVars.hidingUnits) {
             //check for a unit
-            Unit unit = Units.closestOverlap(Core.input.mouseWorldX(), Core.input.mouseWorldY(), Core.input.shift() ? tilesize * 6 : 5f, u -> !u.isLocal() && u.displayable() && !(ClientVars.hidingAirUnits && u.isFlying()));
+            Unit unit = Units.closestOverlap(Core.input.mouseWorldX(), Core.input.mouseWorldY(), Core.input.shift() && !mindustry.client.VanillaLook.on ? tilesize * 6 : 5f, u -> !u.isLocal() && u.displayable() && !(ClientVars.hidingAirUnits && u.isFlying()));
             //if cursor has a unit, display it
             if (unit != null) return unit;
         }
@@ -1058,7 +1107,7 @@ public class PlacementFragment{
         Tile hoverTile = world.tileWorld(Core.input.mouseWorld().x, Core.input.mouseWorld().y);
         if(hoverTile != null && hoverTile.inMapArea()){
             //if the tile has a building, display it
-            if(hoverTile.build != null && hoverTile.build.displayable() /*&& !hoverTile.build.inFogTo(player.team()) && hoverTile.build.inMapArea()*/){
+            if(hoverTile.build != null && hoverTile.build.displayable() && (!mindustry.client.VanillaLook.on || (!hoverTile.build.inFogTo(player.team()) && hoverTile.build.inMapArea()))){
                 return nextFlowBuild = hoverTile.build;
             }
 

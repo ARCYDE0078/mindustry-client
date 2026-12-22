@@ -220,7 +220,7 @@ public class UI implements ApplicationListener, Loadable{
         hints = new HintsFragment();
         chatfrag = new ChatFragment();
         minimapfrag = new MinimapFragment();
-        listfrag = new PlayerListFragment();
+        listfrag = mindustry.client.VanillaLook.on ? new mindustry.client.ui.VanillaPlayerListFragment() : new PlayerListFragment();
         loadfrag = new LoadingFragment();
         consolefrag = new ConsoleFragment();
         perffrag = new PerformanceFragment();
@@ -248,7 +248,7 @@ public class UI implements ApplicationListener, Loadable{
         planet = new PlanetDialog();
         research = new ResearchDialog();
         mods = new ModsDialog();
-        schematics = new SchematicsDialog();
+        schematics = mindustry.client.VanillaLook.on ? new VanillaSchematicsDialog() : new SchematicsDialog();
         schematicBrowser = new SchematicBrowserDialog();
         logic = new LogicDialog();
         fullText = new FullTextDialog();

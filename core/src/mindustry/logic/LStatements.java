@@ -678,7 +678,8 @@ public class LStatements{
     @RegisterStatement("op")
     public static class OperationStatement extends LStatement{
         public LogicOp op = LogicOp.add;
-        public String dest = "result", a = "0", b = "0";
+        //sonka: клиент заменил имена переменных по умолчанию на нули, в ванильном виде - как в игре
+        public String dest = "result", a = mindustry.client.VanillaLook.on ? "a" : "0", b = mindustry.client.VanillaLook.on ? "b" : "0";
 
         @Override
         public void build(Table table){
@@ -938,7 +939,7 @@ public class LStatements{
         public int destIndex;
 
         public ConditionOp op = ConditionOp.notEqual;
-        public String value = "0", compare = "0";
+        public String value = mindustry.client.VanillaLook.on ? "x" : "0", compare = mindustry.client.VanillaLook.on ? "false" : "0";
 
         @Override
         public boolean useWrapping(){
@@ -953,7 +954,9 @@ public class LStatements{
             table.table(this::rebuild);
 
             table.add().growX();
-            table.add(new JumpButton(() -> dest, s -> {dest = s; saveUI();})).size(30).right().padLeft(-8);
+            var jump = table.add(new JumpButton(() -> dest, s -> {dest = s; saveUI();})).size(30).right();
+            if(mindustry.client.VanillaLook.on) jump.padRight(-8f);
+            else jump.padLeft(-8);
 
             String name = localizedName();
 

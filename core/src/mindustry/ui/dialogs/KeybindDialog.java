@@ -97,6 +97,7 @@ public class KeybindDialog extends Dialog{
         float bw = 140f, bh = 40f;
 
         for(KeyBind keybind : KeyBind.all){
+            if(mindustry.client.VanillaLook.on && !mindustry.client.VanillaLook.isVanillaKey(keybind)) continue;
             if(!searchText.isEmpty() && !bundle.get("keybind." + keybind.name + ".name", keybind.name).toLowerCase(Locale.ROOT).contains(searchText.toLowerCase(Locale.ROOT))){
                 continue;
             }
@@ -121,11 +122,13 @@ public class KeybindDialog extends Dialog{
                     rebindMin = isAxis;
                     openDialog(keybind);
                 }).size(bw, bh);
-                table.button("@client.settings.unbind", tstyle, () -> {
-                    rebindAxis = isAxis;
-                    rebindMin = isAxis;
-                    rebind(keybind, KeyCode.unset);
-                }).size(bw, bh).padLeft(4f).disabled(isAxis ? t -> keybind.value.min == KeyCode.unset : t -> keybind.value.key == KeyCode.unset);
+                if(!mindustry.client.VanillaLook.on){
+                    table.button("@client.settings.unbind", tstyle, () -> {
+                        rebindAxis = isAxis;
+                        rebindMin = isAxis;
+                        rebind(keybind, KeyCode.unset);
+                    }).size(bw, bh).padLeft(4f).disabled(isAxis ? t -> keybind.value.min == KeyCode.unset : t -> keybind.value.key == KeyCode.unset);
+                }
             }else{
                 table.add(bundle.get("keybind." + keybind.name + ".name", Strings.capitalize(keybind.name)), Color.white).left().padRight(40).padLeft(8);
                 table.add(keybind.value.key.getName()).update(l -> {
@@ -139,17 +142,28 @@ public class KeybindDialog extends Dialog{
                     openDialog(keybind);
                 }).size(bw, bh);
 
-                table.button("@client.settings.unbind", tstyle, () -> {
-                    rebindAxis = false;
-                    rebindMin = false;
-                    rebind(keybind, KeyCode.unset);
-                }).size(bw, bh).padLeft(4f).disabled(t -> keybind.value.key == KeyCode.unset);
+                if(!mindustry.client.VanillaLook.on){
+                    table.button("@client.settings.unbind", tstyle, () -> {
+                        rebindAxis = false;
+                        rebindMin = false;
+                        rebind(keybind, KeyCode.unset);
+                    }).size(bw, bh).padLeft(4f).disabled(t -> keybind.value.key == KeyCode.unset);
+                }
             }
             if(keybind != Binding.menu) table.button("@settings.resetKey", tstyle, keybind::resetToDefault).disabled(t -> keybind.isDefault()).size(bw, bh).pad(2f).padLeft(4f);
             table.row();
         }
 
-        table.button("@settings.reset", Icon.refresh, tstyle, KeyBind::resetAll).minWidth(200f).colspan(5).padTop(4).margin(10f).height(50f).fill();
+        table.button("@settings.reset", Icon.refresh, tstyle, () -> {
+            if(!mindustry.client.VanillaLook.on){
+                KeyBind.resetAll();
+                return;
+            }
+            //скрытые клавиши клиента не трогаем: сброс записался бы на диск и стёр их настройку
+            for(KeyBind bind : KeyBind.all){
+                if(mindustry.client.VanillaLook.isVanillaKey(bind)) bind.resetToDefault();
+            }
+        }).minWidth(200f).colspan(5).padTop(4).margin(10f).height(50f).fill();
     }
 
     void rebind(KeyBind bind, KeyCode newKey){

@@ -1572,6 +1572,9 @@ abstract class BuildingComp implements Posc, Teamc, Healthc, Buildingc, Timerc, 
 
         table.row();
 
+        //sonka: в ванильном виде, как в игре, про чужие постройки виден только заголовок
+        if(mindustry.client.VanillaLook.on && team != player.team()) return;
+
         table.table(bars -> {
             bars.defaults().growX().height(18f).pad(4);
             displayBars(bars);
@@ -1579,7 +1582,7 @@ abstract class BuildingComp implements Posc, Teamc, Healthc, Buildingc, Timerc, 
         table.row();
         table.table(this::displayConsumption).growX();
 
-        boolean displayFlow = (block.category == Category.distribution || block.category == Category.liquid || block instanceof PowerDiode) && block.displayFlow;
+        boolean displayFlow = (block.category == Category.distribution || block.category == Category.liquid || (!mindustry.client.VanillaLook.on && block instanceof PowerDiode)) && block.displayFlow;
 
         if(displayFlow){
             String ps = " " + StatUnit.perSecond.localized();

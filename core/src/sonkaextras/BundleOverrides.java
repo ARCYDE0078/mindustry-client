@@ -84,7 +84,7 @@ public final class BundleOverrides{
 
     /** Читает файл (один раз) и кладёт все переопределения в листовой бандл. Зовётся из Mods.loadBundles(). */
     public static void apply(){
-        if(Core.bundle == null || disabled()) return;
+        if(Core.bundle == null || disabled() || mindustry.client.VanillaLook.on) return;
         ensureLoaded();
         for(var e : overrides){
             putToBundle(e.key, e.value);

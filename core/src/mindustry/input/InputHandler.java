@@ -1153,7 +1153,7 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
         if(!(unit instanceof Payloadc pay)) return;
 
         Unit target = Units.closest(player.team(), pay.x(), pay.y(), unit.type.hitSize * 2f, u -> u.isAI() && u.isGrounded() && pay.canPickup(u) && u.within(unit, u.hitSize + unit.hitSize));
-        if(target != null && !Core.input.alt()){
+        if(target != null && !(Core.input.alt() && !mindustry.client.VanillaLook.on)){
             Call.requestUnitPayload(player, target);
         }else{
             Building build = world.buildWorld(pay.x(), pay.y());
@@ -2726,14 +2726,14 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
             Unit unit = Units.closest(
                 allowEnemy ? null : player.team(),
                 Core.input.mouseWorld().x, Core.input.mouseWorld().y,
-                input.shift() ? 100f : 40f,
+                input.shift() && !mindustry.client.VanillaLook.on ? 100f : 40f,
                 //I don't think this optimization is worth it...
                 allowPlayers ? hidingAirUnits ? u -> !u.isLocal() && !u.isFlying() : u -> !u.isLocal()
                         : hidingAirUnits ? u -> u.isAI() && !u.isFlying() : Unitc::isAI
             );
             if(unit != null){
                 unit.hitbox(Tmp.r1);
-                Tmp.r1.grow(allowPlayers && input.shift() && !unit.isPlayer() ? tilesize * 6 : 6f); // If shift is held, add 3 tiles of leeway, makes it easier to shift click units controlled by processors and such
+                Tmp.r1.grow(allowPlayers && input.shift() && !mindustry.client.VanillaLook.on && !unit.isPlayer() ? tilesize * 6 : 6f); // If shift is held, add 3 tiles of leeway, makes it easier to shift click units controlled by processors and such
                 if(Tmp.r1.contains(Core.input.mouseWorld())){
                     return unit;
                 }

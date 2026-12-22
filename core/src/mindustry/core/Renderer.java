@@ -594,11 +594,12 @@ public class Renderer implements ApplicationListener{
     }
 
     public float minScale(){
+        if(VanillaLook.on) return control.input.logicCutscene ? Scl.scl(minZoom) : Scl.scl(minZoomInGame);
         return control.input.logicCutscene ? Scl.scl(minZoom) : Scl.scl(Mathf.pow(10, 0.0217f * settings.getInt("minzoom")) / 100f);
     }
 
     public float maxScale(){
-        return (float)(control.input.logicCutscene ? Mathf.round(Scl.scl(maxZoom)) : Mathf.round(Scl.scl(300)));
+        return (float)(control.input.logicCutscene ? Mathf.round(Scl.scl(maxZoom)) : Mathf.round(Scl.scl(VanillaLook.on ? maxZoomInGame : 300)));
     }
 
     public float getScale(){

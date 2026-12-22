@@ -444,7 +444,7 @@ public class MapEditorDialog extends Dialog implements Disposable{
                 handleSaveBuiltin(map);
             }else{
                 editor.tags.put("name", name.replaceFirst("(-autosave[0-9])?$", autoSave >= 0 ? "-autosave" + autoSave : "")); // Set appropriate autosave name
-                if (autoSave < 0) { // Not an autosave, delete autosaves
+                if (autoSave < 0 && !VanillaLook.on) { // Not an autosave, delete autosaves
                     for (int i = 0; i < 10; i++) {
                         var m = maps.byName(editor.tags.get("name") + "-autosave" + i);
                         if (m != null) maps.removeMap(m);
@@ -746,13 +746,19 @@ public class MapEditorDialog extends Dialog implements Disposable{
                 mid.row();
 
                 //sonka: вместо флажков "показывать X" - ползунки непрозрачности (0% = слой скрыт, как раньше без галочки)
-                mid.table(Tex.underline, t -> {
-                    t.top();
-                    buildingsAlphaSlider = opacitySlider(t, "@editor.opacity.blocks", size, editor.buildingsAlpha, v -> editor.buildingsAlpha = v);
-                    terrainAlphaSlider = opacitySlider(t, "@editor.opacity.terrain", size, editor.terrainAlpha, v -> editor.terrainAlpha = v);
-                    floorAlphaSlider = opacitySlider(t, "@editor.opacity.floor", size, editor.floorAlpha, v -> editor.floorAlpha = v);
-                }).padTop(5).growX().top();
-                mid.row();
+                if(VanillaLook.on){
+                    layerCheck(mid, "@editor.showblocks", editor.buildingsAlpha, v -> editor.buildingsAlpha = v);
+                    layerCheck(mid, "@editor.showterrain", editor.terrainAlpha, v -> editor.terrainAlpha = v);
+                    layerCheck(mid, "@editor.showfloor", editor.floorAlpha, v -> editor.floorAlpha = v);
+                }else{
+                    mid.table(Tex.underline, t -> {
+                        t.top();
+                        buildingsAlphaSlider = opacitySlider(t, "@editor.opacity.blocks", size, editor.buildingsAlpha, v -> editor.buildingsAlpha = v);
+                        terrainAlphaSlider = opacitySlider(t, "@editor.opacity.terrain", size, editor.terrainAlpha, v -> editor.terrainAlpha = v);
+                        floorAlphaSlider = opacitySlider(t, "@editor.opacity.floor", size, editor.floorAlpha, v -> editor.floorAlpha = v);
+                    }).padTop(5).growX().top();
+                    mid.row();
+                }
 
                 if(!mobile){
                     mid.button("@editor.center", Icon.move, Styles.flatt, view::center).growX().margin(9f);
@@ -773,11 +779,11 @@ public class MapEditorDialog extends Dialog implements Disposable{
             //alt mode select
             for(int i = 0; i < view.getTool().altModes.length; i++){
                 if(i + 1 < KeyCode.numbers.length && Core.input.keyTap(KeyCode.numbers[i + 1])){
-                    if (view.getTool().mode == i) view.getTool().mode = -1;
+                    if (view.getTool().mode == i && !VanillaLook.on) view.getTool().mode = -1;
                     else view.getTool().mode = i;
                 }
             }
-            if(Core.input.keyTap(KeyCode.num0)) view.getTool().mode = -1;
+            if(Core.input.keyTap(KeyCode.num0) && !VanillaLook.on) view.getTool().mode = -1;
         }else{
             for(EditorTool tool : EditorTool.all){
                 if(Core.input.keyTap(tool.key)){
@@ -793,7 +799,7 @@ public class MapEditorDialog extends Dialog implements Disposable{
             }
         }
 
-        if(Core.input.keyTap(KeyCode.up)){
+        if(Core.input.keyTap(KeyCode.up) && !VanillaLook.on){
             if(editor.brushSizeIndex + 1 < MapEditor.brushSizes.length){
                 editor.brushSizeIndex ++;
                 editor.brushSize = MapEditor.brushSizes[editor.brushSizeIndex];
@@ -801,7 +807,7 @@ public class MapEditorDialog extends Dialog implements Disposable{
             }
         }
 
-        if(Core.input.keyTap(KeyCode.down)){
+        if(Core.input.keyTap(KeyCode.down) && !VanillaLook.on){
             if(editor.brushSizeIndex > 0){
                 editor.brushSizeIndex --;
                 editor.brushSize = MapEditor.brushSizes[editor.brushSizeIndex];
@@ -832,7 +838,7 @@ public class MapEditorDialog extends Dialog implements Disposable{
 
         if(Core.input.keyTap(Binding.save)){
             // Shift for autosave
-            save(Core.input.shift() ? autoSaves++ % Math.max(Core.settings.getInt("mapautosave"), 1) : -1);
+            save(Core.input.shift() && !VanillaLook.on ? autoSaves++ % Math.max(Core.settings.getInt("mapautosave"), 1) : -1);
         }
 
         if(Core.input.keyTap(Binding.editorGrid)){
@@ -860,6 +866,14 @@ public class MapEditorDialog extends Dialog implements Disposable{
         }else{
             slider.setValue(lastAlphas[index] > 0f ? lastAlphas[index] : 1f);
         }
+    }
+
+    /** Ванильный флажок «показывать слой» поверх той же непрозрачности. */
+    private void layerCheck(Table t, String key, float initial, Floatc set){
+        t.check(key, initial > 0f, b -> {
+            set.get(b ? 1f : 0f);
+            editor.renderer.opacityChanged();
+        }).pad(2f).growX().with(Table::left).row();
     }
 
     /** Ползунок непрозрачности слоя с подписью "Слой: NN%" поверх; set пишет значение в editor, дальше renderer сам решает что пересобрать. */

@@ -47,6 +47,13 @@ public class LoadDialog extends BaseDialog{
         });
         onResize(this::setup);
 
+        //sonka: ванильные кнопки - фиксированной ширины (длинная подпись переносится), без превью сохранений
+        if(mindustry.client.VanillaLook.on){
+            addCloseButton();
+            addSetup();
+            return;
+        }
+
         // Manually add a close button/listener and set the default height as we don't want to set a default width which addCloseButton() does
         buttons.defaults().height(64).minWidth(210);
         buttons.button("@back", Icon.left, this::hide);

@@ -43,6 +43,7 @@ public class CoreItemsDisplay extends Table{
         }
 
         clicked(() -> {
+            if(mindustry.client.VanillaLook.on) return; //sonka: клик по плашке (доход в секунду) добавил клиент
             mode = mode.next();
             if(!trackItems && mode == CoreItemDisplayMode.inputOnly) inputItems.reset();
             if(!trackItems && mode == CoreItemDisplayMode.all) totalItems.reset();
@@ -63,19 +64,21 @@ public class CoreItemsDisplay extends Table{
 
         for(Item item : content.items()){
             if(usedItems.get(item.id)){
+                Cons<Table> nameTooltip = t -> t.background(Styles.black6).margin(4f).add(item.localizedName).style(Styles.outlineLabel);
+                Cons<Table> countTooltip = t -> t.background(Styles.black6).margin(4f).label(() -> core == null ? "0" : core.items.get(item) + "").style(Styles.outlineLabel);
                 Cons<Table> tooltip = t ->
                     t.background(Styles.black6).margin(4f)
                     .label(() ->
                         Strings.format("@: @", item.localizedName, core == null ? "0" : core.items.get(item))
                     ).style(Styles.outlineLabel);
 
-                image(item.uiIcon).size(iconSmall).padRight(3).tooltip(tooltip);
+                image(item.uiIcon).size(iconSmall).padRight(3).tooltip(mindustry.client.VanillaLook.on ? nameTooltip : tooltip);
                 //TODO leaks garbage
                 label(() -> (core == null ? "0" : switch(mode){
                     case disabled -> colorFor(totalItems.getAverageChange(trackSteps, item)) + UI.formatAmount(core.items.get(item));
                     case inputOnly -> formatAmount(inputItems.getAverage(trackSteps, item));
                     case all -> formatAmount(totalItems.getAverageChange(trackSteps, item));
-                })).padRight(3).minWidth(52f).left().tooltip(tooltip);
+                })).padRight(3).minWidth(52f).left().tooltip(mindustry.client.VanillaLook.on ? countTooltip : tooltip);
                 //TODO properly update the tooltip
 
                 if(++i % 4 == 0){

@@ -98,14 +98,14 @@ public class ForceProjector extends Block{
     public void setBars(){
         super.setBars();
         addBar("shield", (ForceBuild entity) -> new Bar(
-            () -> Strings.format(
+            () -> mindustry.client.VanillaLook.on ? Core.bundle.get("stat.shieldhealth") : Strings.format(
                 "@ (@ / @)",
                 Core.bundle.get("stat.shieldhealth"),
                 UI.formatAmount(Mathf.round(shieldHealth + phaseShieldBoost * entity.phaseHeat - entity.buildup)),
                 UI.formatAmount(Mathf.round(shieldHealth + phaseShieldBoost * entity.phaseHeat))
             ),
             () -> Pal.accent,
-            () -> 1f - entity.buildup / (shieldHealth + phaseShieldBoost * entity.phaseHeat)
+            () -> mindustry.client.VanillaLook.on && entity.broken ? 0f : 1f - entity.buildup / (shieldHealth + phaseShieldBoost * entity.phaseHeat)
         ).blink(Color.white));
     }
 

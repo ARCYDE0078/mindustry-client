@@ -64,7 +64,7 @@ public class OverdriveProjector extends Block{
      * (у наведения/выделения они свои), у блока без фазового радиуса рисуется один обычный круг.
      */
     public void drawRangeRings(float x, float y, boolean phasePowered, Color base, Color phase){
-        if(!hasPhaseRange()){
+        if(mindustry.client.VanillaLook.on || !hasPhaseRange()){
             Drawf.dashCircle(x, y, range, base);
             return;
         }
@@ -194,11 +194,12 @@ public class OverdriveProjector extends Block{
 
         @Override
         public void drawSelect(){
-            float realRange = displayRange();
+            float realRange = mindustry.client.VanillaLook.on ? range + phaseHeat * phaseRangeBoost : displayRange();
 
             indexer.eachBlock(this, realRange, other -> other.block.canOverdrive, other -> Drawf.selected(other, Tmp.c1.set(baseColor).a(Mathf.absin(4f, 1f))));
 
-            drawRangeRings(x, y, phasePowered(), baseColor, phaseColor);
+            if(mindustry.client.VanillaLook.on) Drawf.dashCircle(x, y, realRange, baseColor);
+            else drawRangeRings(x, y, phasePowered(), baseColor, phaseColor);
         }
 
         @Override

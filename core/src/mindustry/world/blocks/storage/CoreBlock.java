@@ -80,7 +80,7 @@ public class CoreBlock extends StorageBlock{
         unitCapModifier = 10;
         sync = false; //core items are synced elsewhere
         drawDisabled = false;
-        configurable = true;
+        configurable = !mindustry.client.VanillaLook.on;
         canOverdrive = false;
         commandable = true;
         envEnabled |= Env.space;
@@ -291,6 +291,12 @@ public class CoreBlock extends StorageBlock{
         @Override
         public void buildConfiguration(Table table){
             // Client: Always have configuration to set preferred core
+            if(mindustry.client.VanillaLook.on){
+                if(!state.rules.coreBuildAndConfig || (team == state.rules.defaultTeam && team.cores().size == 1)){
+                    deselect();
+                    return;
+                }
+            }else{
             table.button(Icon.commandRally, Styles.clearTogglei, () -> {
                 preferredCoreType = preferredCoreType == this.block ? null : (CoreBlock)this.block;
             }).size(40f)
@@ -311,6 +317,7 @@ public class CoreBlock extends StorageBlock{
             if(!state.rules.coreBuildAndConfig || (team == state.rules.defaultTeam && team.cores().size == 1)) return;
 
             table.row();
+            }
 
             ButtonGroup<ImageButton> group = new ButtonGroup<>();
             group.setMinCheckCount(0);

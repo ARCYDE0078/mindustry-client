@@ -72,7 +72,7 @@ public class PausedDialog extends BaseDialog{
                     .visible(() -> net.server()).center().colspan(2).fillX().padBottom(10f).padTop(-60f).row();
             }
 
-            float dw = 230f;
+            float dw = mindustry.client.VanillaLook.on ? 220f : 230f;
             cont.defaults().width(dw).height(55).pad(5f);
 
             boolean showObjective = state.rules.sector != null && state.rules.sector.preset != null && state.rules.sector.preset.description != null;
@@ -88,7 +88,7 @@ public class PausedDialog extends BaseDialog{
             //sonka: рестарт сектора / повтор волны (см. sonkaextras.CampaignRetry). rebuild() зовётся
             //на каждом show, так что isCampaign() тут всегда свежий; ряд свой, чтобы не трогать
             //хрупкую вёрстку соседних рядов форка (CLaJ и т.п.)
-            if(state.isCampaign()){
+            if(state.isCampaign() && !mindustry.client.VanillaLook.on){
                 cont.button("@client.sonka.restartsector", Icon.rotate, sonkaextras.CampaignRetry::restartSector)
                     .disabled(b -> net.client()).tooltip("@client.sonka.restartsector.tooltip");
                 cont.button("@client.sonka.replaywave", Icon.refresh, sonkaextras.CampaignRetry::loadWaveSnapshot)
@@ -106,6 +106,30 @@ public class PausedDialog extends BaseDialog{
             }
 
             cont.row();
+
+            //sonka: нижние ряды как в самой игре: без CLaJ, списка изменений и сертификатов
+            if(mindustry.client.VanillaLook.on){
+                cont.button(state.isEditor() ? "@hostserver.mobile" : "@hostserver", Icon.host, () -> {
+                    if(net.server() && steam){
+                        platform.inviteFriends();
+                    }else{
+                        ui.host.show();
+                    }
+                }).disabled(b -> !((steam && net.server()) || !net.active())).colspan(state.isEditor() ? 1 : 2).width(state.isEditor() ? dw : dw * 2 + 10f)
+                    .update(e -> e.setText(net.server() && steam ? "@invitefriends" : state.isEditor() ? "@hostserver.mobile" : "@hostserver"));
+
+                if(state.isEditor()){
+                    cont.button("@editor.worldprocessors", Icon.logic, () -> {
+                        hide();
+                        processors.show();
+                    });
+                }
+
+                cont.row();
+
+                cont.button("@quit", Icon.exit, this::showQuitConfirm).colspan(2).width(dw + 10f).update(s -> s.setText(control.saves.getCurrent() != null && control.saves.getCurrent().isAutosave() ? "@save.quit" : "@quit"));
+                return;
+            }
 
             cont.button("@hostserver", Icon.host, () -> {
                 if(net.server() && steam){

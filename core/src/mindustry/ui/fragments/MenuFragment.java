@@ -15,6 +15,7 @@ import arc.scene.ui.layout.*;
 import arc.struct.*;
 import arc.util.*;
 import mindustry.*;
+import mindustry.client.*;
 import mindustry.client.ui.*;
 import mindustry.core.*;
 import mindustry.game.EventType.*;
@@ -66,12 +67,14 @@ public class MenuFragment{
             up = discordBanner;
         }}, ui.discord::show).visible(() -> !ui.consolefrag.shown()).marginTop(9f).marginLeft(10f).tooltip("@discord").size(84, 45).name("discord"));
 
-        parent.fill(c ->
-            c.bottom().left().image(
-                    Core.atlas.find("monolith")
-            ).tooltip("@client.tagline")
-            .size(60, 60).pad(5)
-        );
+        if(!VanillaLook.on){
+            parent.fill(c ->
+                c.bottom().left().image(
+                        Core.atlas.find("monolith")
+                ).tooltip("@client.tagline")
+                .size(60, 60).pad(5)
+            );
+        }
 
         //info icon
         if(mobile){
@@ -99,7 +102,7 @@ public class MenuFragment{
                 fontColor = Color.white;
                 up = infoBanner;
             }}, ui.about::show).size(84, 45).name("info"));
-        }else{
+        }else if(!VanillaLook.on){
             parent.fill(c -> {
                 // Uninstall foo's button
                 c.bottom().right().button("@client.uninstall", Icon.trash, () ->
@@ -165,7 +168,7 @@ public class MenuFragment{
         }
 
         parent.fill((x, y, w, h) -> {
-            String versionText = ((Version.build == -1) ? "[#fc8140aa]" : "[#ffffffba]") + Version.combined() + Strings.format("\n[gray]Don't press H[]\nCursedness Level: @", CursednessLevel.fromInteger(Core.settings.getInt("cursednesslevel")).name());
+            String versionText = ((Version.build == -1) ? "[#fc8140aa]" : "[#ffffffba]") + Version.combined() + (VanillaLook.on ? "" : Strings.format("\n[gray]Don't press H[]\nCursedness Level: @", CursednessLevel.fromInteger(Core.settings.getInt("cursednesslevel")).name()));
 
             float width = Core.graphics.getWidth(), height = Core.graphics.getHeight() - Core.scene.marginTop;
             float maxLogoWidth = Core.graphics.getWidth() - Scl.scl(20);
@@ -377,11 +380,11 @@ public class MenuFragment{
                     new MenuButton("@play", Icon.play,
                         new MenuButton("@campaign", Icon.play, () -> checkPlay(ui.planet::show)),
                         new MenuButton("@joingame", Icon.add, () -> checkPlay(ui.join::show)),
-                        new MenuButton("@client.claj.join", Icon.link, () -> checkPlay(ui.clajJoin::show)), // FINISHME: Bundle and stop creating new dialog every time
+                        VanillaLook.on ? null : new MenuButton("@client.claj.join", Icon.link, () -> checkPlay(ui.clajJoin::show)), // FINISHME: Bundle and stop creating new dialog every time
                         new MenuButton("@customgame", Icon.terrain, () -> checkPlay(ui.custom::show)),
                         new MenuButton("@loadgame", Icon.download, () -> checkPlay(ui.load::show))
                     ),
-                    new MenuButton("@client.name", Icon.wrench,
+                    VanillaLook.on ? null : new MenuButton("@client.name", Icon.wrench,
                         new MenuButton("Github", Icon.github, () -> { // Link to client github
                             String repoUrl = "https://github.com/" + sonkaextras.WhatsNew.repo(); // тот же репозиторий, что у апдейтера и "что нового"
                             if (!Core.app.openURI(repoUrl)) {
@@ -397,7 +400,7 @@ public class MenuFragment{
                     ), // End of client section
                     new MenuButton("@database.button", Icon.menu,
                         new MenuButton("@schematics", Icon.paste, ui.schematics::show),
-                        new MenuButton("@client.schematic.browser", Icon.host, SchematicBrowserDialog::showBrowser),
+                        VanillaLook.on ? null : new MenuButton("@client.schematic.browser", Icon.host, SchematicBrowserDialog::showBrowser),
                         new MenuButton("@database", Icon.book, ui.database::show),
                         new MenuButton("@about.button", Icon.info, ui.about::show)
                     ),

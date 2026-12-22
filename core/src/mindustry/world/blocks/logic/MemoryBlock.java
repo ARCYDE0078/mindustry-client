@@ -207,6 +207,7 @@ public class MemoryBlock extends Block{
         @Override
         public void display(Table table) {
             super.display(table);
+            if(mindustry.client.VanillaLook.on) return;
             table.row();
             table.label(() -> {
                 StringBuilder sb = new StringBuilder();

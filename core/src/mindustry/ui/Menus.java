@@ -145,10 +145,10 @@ public class Menus{
         if(title == null) title = "";
         if(message == null) message = "";
         if(options == null) options = new String[0][0];
-        if(options.length > 0 && options[0].length > 1 && options[0][0].contains("") && options[0][1].contains("")) return; // .io is annoying
-        if(title.contains("Rate this map") && // FINISHME: Migrate this "adblock" stuff to ServerUtils
+        if(!VanillaLook.on && options.length > 0 && options[0].length > 1 && options[0][0].contains("") && options[0][1].contains("")) return; // .io is annoying
+        if(!VanillaLook.on && title.contains("Rate this map") && // FINISHME: Migrate this "adblock" stuff to ServerUtils
             options[0][0].contains("Downvote") && options[1][0].contains("Upvote") && Server.cn.b()) return; // cn is equally annoying
-        if(title.contains("Basic Info and Rules") && Server.fish.b()) return; // fish is equally annoying (though this is a join popup, not a vote prompt)
+        if(!VanillaLook.on && title.contains("Basic Info and Rules") && Server.fish.b()) return; // fish is equally annoying (though this is a join popup, not a vote prompt)
 
         Log.debug("Displaying menu @ with title: @", menuId, title);
         showMenu(title, message, options, (option) -> Call.menuChoose(player, menuId, option));
@@ -159,7 +159,7 @@ public class Menus{
         if(title == null) title = "";
         if(message == null) message = "";
         if(options == null) options = new String[0][0];
-        if(title.equals("Hello there") && Server.cn.b()) return; // Cn join popup
+        if(!VanillaLook.on && title.equals("Hello there") && Server.cn.b()) return; // Cn join popup
 
         Log.debug("Displaying followup menu @ with title: @", menuId, title);
         showFollowUpMenu(menuId, title, message, options, (option) -> Call.menuChoose(player, menuId, option));
@@ -306,7 +306,7 @@ public class Menus{
     @Remote(variants = Variant.both)
     public static void infoMessage(String message){
         if(message == null) return;
-        if(Server.io.b() && Time.timeSinceMillis(ClientVars.lastJoinTime) < 1000) return;
+        if(!VanillaLook.on && Server.io.b() && Time.timeSinceMillis(ClientVars.lastJoinTime) < 1000) return;
 
         ui.showText("", message);
     }
@@ -380,7 +380,7 @@ public class Menus{
     public static void openURI(String uri){
         if(uri == null) return;
 
-        ui.showConfirm(Core.bundle.format("linkopen", uri), () -> { if(Core.input.shift()) Core.app.setClipboardText(uri); else Core.app.openURI(uri); });
+        ui.showConfirm(Core.bundle.format("linkopen", uri), () -> { if(Core.input.shift() && !VanillaLook.on) Core.app.setClipboardText(uri); else Core.app.openURI(uri); });
     }
 
     @Remote(variants = Variant.both)

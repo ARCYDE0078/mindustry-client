@@ -106,6 +106,7 @@ public class SpawnGroup implements JsonSerializable, Cloneable{
 
         for(StatusEffect e : effects()){
             unit.apply(e, 999999f);
+            if(mindustry.client.VanillaLook.on) break; //ваниль знает только основной эффект
         }
 
         if(items != null){

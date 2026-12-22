@@ -92,7 +92,7 @@ public class WaveInfoDialog extends BaseDialog{
             dialog.show();
         }).size(250f, 64f);
 
-        buttons.button("@waves.stats", Icon.list, this::showStats).width(200f);
+        if(!mindustry.client.VanillaLook.on) buttons.button("@waves.stats", Icon.list, this::showStats).width(200f);
 
         buttons.button(Core.bundle.get("waves.random"), Icon.refresh, () -> {
             groups.clear();
@@ -290,53 +290,57 @@ public class WaveInfoDialog extends BaseDialog{
 
                         t.check("@waves.guardian", b -> {
                             Seq<StatusEffect> list = group.effects();
+                            if(mindustry.client.VanillaLook.on) list.clear(); //ванильный флажок заменяет эффект, а не добавляет
                             if(b) list.addUnique(StatusEffects.boss); else list.remove(StatusEffects.boss);
                             group.setEffects(list);
                             buildGroups();
                         }).padTop(4).update(b -> b.setChecked(group.hasEffect(StatusEffects.boss))).padBottom(8f).row();
 
-                        //предмет в трюме юнита при спавне (юнит вмещает один тип предмета)
-                        t.table(a -> {
-                            a.add("@waves.items").padRight(8);
-                            a.button(b -> {
-                                if(group.items != null){
-                                    b.image(group.items.item.uiIcon).size(iconSmall).scaling(Scaling.fit);
-                                }else{
-                                    b.image(Icon.none).size(iconSmall).scaling(Scaling.fit);
-                                }
-                            }, Styles.squarei, () -> showItems(group)).size(38f).tooltip(group.items != null ? group.items.item.localizedName : "@none");
-                            if(group.items != null){
-                                a.field(group.items.amount + "", TextFieldFilter.digitsOnly, text -> {
-                                    if(Strings.canParsePositiveInt(text) && group.items != null){
-                                        group.items.amount = Strings.parseInt(text);
-                                    }
-                                }).width(80f).padLeft(6f);
-                            }
-                        }).padTop(4).row();
-
-                        //груз (юниты внутри юнита, как у токсопидов), только для юнитов с вместимостью
-                        if(group.type.payloadCapacity > 0){
+                        //sonka: редактор предметов и груза добавил клиент
+                        if(!mindustry.client.VanillaLook.on){
+                            //предмет в трюме юнита при спавне (юнит вмещает один тип предмета)
                             t.table(a -> {
-                                a.left();
-                                a.add("@waves.payloads").padRight(8);
-                                if(group.payloads != null){
-                                    for(int pi = 0; pi < group.payloads.size; pi++){
-                                        int index = pi;
-                                        UnitType pt = group.payloads.get(pi);
-                                        if(pt == null) continue;
-                                        a.button(b -> b.image(pt.uiIcon).size(iconSmall).scaling(Scaling.fit), Styles.emptyi, () -> {
-                                            group.payloads.remove(index);
-                                            if(group.payloads.isEmpty()) group.payloads = null;
-                                            buildGroups();
-                                        }).size(32f).tooltip(pt.localizedName);
+                                a.add("@waves.items").padRight(8);
+                                a.button(b -> {
+                                    if(group.items != null){
+                                        b.image(group.items.item.uiIcon).size(iconSmall).scaling(Scaling.fit);
+                                    }else{
+                                        b.image(Icon.none).size(iconSmall).scaling(Scaling.fit);
                                     }
+                                }, Styles.squarei, () -> showItems(group)).size(38f).tooltip(group.items != null ? group.items.item.localizedName : "@none");
+                                if(group.items != null){
+                                    a.field(group.items.amount + "", TextFieldFilter.digitsOnly, text -> {
+                                        if(Strings.canParsePositiveInt(text) && group.items != null){
+                                            group.items.amount = Strings.parseInt(text);
+                                        }
+                                    }).width(80f).padLeft(6f);
                                 }
-                                a.button(Icon.add, Styles.emptyi, () -> showUnits(type -> {
-                                    if(type == null) return;
-                                    if(group.payloads == null) group.payloads = new Seq<>();
-                                    group.payloads.add(type);
-                                }, false)).size(32f).tooltip("@waves.payloads.add");
-                            }).padTop(4).growX().row();
+                            }).padTop(4).row();
+
+                            //груз (юниты внутри юнита, как у токсопидов), только для юнитов с вместимостью
+                            if(group.type.payloadCapacity > 0){
+                                t.table(a -> {
+                                    a.left();
+                                    a.add("@waves.payloads").padRight(8);
+                                    if(group.payloads != null){
+                                        for(int pi = 0; pi < group.payloads.size; pi++){
+                                            int index = pi;
+                                            UnitType pt = group.payloads.get(pi);
+                                            if(pt == null) continue;
+                                            a.button(b -> b.image(pt.uiIcon).size(iconSmall).scaling(Scaling.fit), Styles.emptyi, () -> {
+                                                group.payloads.remove(index);
+                                                if(group.payloads.isEmpty()) group.payloads = null;
+                                                buildGroups();
+                                            }).size(32f).tooltip(pt.localizedName);
+                                        }
+                                    }
+                                    a.button(Icon.add, Styles.emptyi, () -> showUnits(type -> {
+                                        if(type == null) return;
+                                        if(group.payloads == null) group.payloads = new Seq<>();
+                                        group.payloads.add(type);
+                                    }, false)).size(32f).tooltip("@waves.payloads.add");
+                                }).padTop(4).growX().row();
+                            }
                         }
 
                         t.table(a -> {
@@ -367,7 +371,7 @@ public class WaveInfoDialog extends BaseDialog{
                                         p.add(Core.bundle.format("waves.spawn.first", max)).colspan(cols).padBottom(4).row();
                                     }
 
-                                    for(Tile spawn : Seq.<Tile>withArrays(spawner.getSpawns(), spawner.getCoreSpawns())){
+                                    for(Tile spawn : mindustry.client.VanillaLook.on ? Seq.<Tile>withArrays(spawner.getSpawns()) : Seq.<Tile>withArrays(spawner.getSpawns(), spawner.getCoreSpawns())){
                                         p.button(spawn.x + ", " + spawn.y, Styles.flatTogglet, () -> {
                                             group.spawn = Point2.pack(spawn.x, spawn.y);
                                             dialog.hide();
@@ -431,7 +435,7 @@ public class WaveInfoDialog extends BaseDialog{
             }
             int i = reset ? 1 : 0;
             for(UnitType type : content.units()){
-                if(type.internal) continue;
+                if(mindustry.client.VanillaLook.on ? type.isHidden() : type.internal) continue;
                 p.button(t -> {
                     t.left();
                     t.image(type.uiIcon).size(8 * 4).scaling(Scaling.fit).padRight(2f);
@@ -620,7 +624,8 @@ public class WaveInfoDialog extends BaseDialog{
     /** Мультивыбор: клик включает/выключает эффект, диалог остаётся открытым. */
     void showEffects(SpawnGroup group){
         BaseDialog dialog = new BaseDialog("");
-        dialog.hidden(this::buildGroups);
+        boolean single = mindustry.client.VanillaLook.on; //ваниль: один эффект, клик закрывает окно
+        if(!single) dialog.hidden(this::buildGroups);
         dialog.cont.pane(p -> {
             p.defaults().pad(2).fillX();
             p.button(t -> {
@@ -630,19 +635,26 @@ public class WaveInfoDialog extends BaseDialog{
             }, () -> {
                 group.setEffects(new Seq<>());
                 dialog.hide();
+                if(single) buildGroups();
             }).margin(12f);
             int i = 1;
             for(StatusEffect effect : content.statusEffects()){
-                if(effect == StatusEffects.none) continue;
+                if(effect == StatusEffects.none || (single && (effect.isHidden() || effect.reactive))) continue;
                 p.button(t -> {
                     t.left();
                     t.image(effect.uiIcon).size(8 * 4).scaling(Scaling.fit).padRight(2f);
                     t.add(effect.localizedName);
-                }, Styles.flatTogglet, () -> {
+                }, single ? Styles.defaultb : Styles.flatTogglet, () -> {
+                    if(single){
+                        group.setEffects(Seq.with(effect));
+                        dialog.hide();
+                        buildGroups();
+                        return;
+                    }
                     Seq<StatusEffect> list = group.effects();
                     if(!list.remove(effect)) list.add(effect);
                     group.setEffects(list);
-                }).margin(12f).update(b -> b.setChecked(group.hasEffect(effect)));
+                }).margin(12f).update(b -> b.setChecked(!single && group.hasEffect(effect)));
                 if(++i % 3 == 0) p.row();
             }
         }).growX().scrollX(false);

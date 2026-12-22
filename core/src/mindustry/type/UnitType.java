@@ -754,6 +754,7 @@ public class UnitType extends UnlockableContent implements Senseable{
         table.table(bars -> {
             bars.defaults().growX().height(20f).pad(4);
             bars.add(new Bar(() -> {
+                if(mindustry.client.VanillaLook.on) return Core.bundle.get("stat.health");
                 if(unit.shield > 0f && unit.type.abilities.find(a -> a instanceof ForceFieldAbility) == null){
                     //If it has a shield, display the shield in health bar
                     //unless it has a force field, because then the shield is already displayed as a separate bar
@@ -786,7 +787,7 @@ public class UnitType extends UnlockableContent implements Senseable{
             table.row();
             table.add(Blocks.microProcessor.emoji() + " " + Core.bundle.get("units.processorcontrol")).growX().wrap().left();
             table.row();
-            table.label(() -> Iconc.settings + " " + (long)unit.flag + " (" + (ai.controller != null ? ai.controller.tileX() + ", " + ai.controller.tileY() : "?, ?") + ")").color(Color.lightGray).wrap().left();
+            table.label(() -> Iconc.settings + " " + (long)unit.flag + (mindustry.client.VanillaLook.on ? "" : " (" + (ai.controller != null ? ai.controller.tileX() + ", " + ai.controller.tileY() : "?, ?") + ")")).color(Color.lightGray).wrap().left();
             if(net.active() && ai.controller != null && ai.controller.lastAccessed != null){
                 table.row();
                 table.add(Core.bundle.format("lastaccessed", ai.controller.lastAccessed)).width(260f).wrap().left();

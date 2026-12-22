@@ -108,7 +108,7 @@ public class Radar extends Block{
 
         @Override
         public void drawSelect(){
-            if(team == Team.blue && CustomMode.flood.b()){
+            if(!mindustry.client.VanillaLook.on && team == Team.blue && CustomMode.flood.b()){
                 Drawf.dashCircle(x, y, range(), team.color, Color.lightGray);
             } else Drawf.dashCircle(x, y, fogRadius() * tilesize, Pal.accent);
         }

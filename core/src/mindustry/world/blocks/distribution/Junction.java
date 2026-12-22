@@ -83,6 +83,10 @@ public class Junction extends Block{
 
         @Override
         public void display(Table table) {
+            if(mindustry.client.VanillaLook.on){
+                super.display(table);
+                return;
+            }
             boolean tempDisplayFlow = block.displayFlow;
             block.displayFlow = false;
             super.display(table);

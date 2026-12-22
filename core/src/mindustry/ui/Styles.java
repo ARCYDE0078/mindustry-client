@@ -389,7 +389,7 @@ public class Styles{
             background = sliderBack;
             knob = sliderKnob;
             knobOver = sliderKnobOver;
-            knobDown = sliderKnobOver; // sliderKnobDown
+            knobDown = mindustry.client.VanillaLook.on ? sliderKnobDown : sliderKnobOver; // sliderKnobDown
         }};
 
         defaultLabel = new LabelStyle(){{

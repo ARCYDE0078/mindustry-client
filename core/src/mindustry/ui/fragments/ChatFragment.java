@@ -61,17 +61,18 @@ public class ChatFragment extends Table{
         font = Fonts.def;
 
         visible(() -> {
-            if (state.isMenu() && messages.size > 0) {
+            //sonka: в ванильном виде чат живёт только в сетевой игре, как в самой игре (вне сети он нужен лишь для команд клиента)
+            if ((mindustry.client.VanillaLook.on ? !net.active() : state.isMenu()) && messages.size > 0) {
                 if (shown) hide(false);
                 clearMessages();
             }
-            return ui.hudfrag.shown();
+            return (!mindustry.client.VanillaLook.on || net.active()) && ui.hudfrag.shown();
         });
 
         update(() -> {
             boolean hasOtherFocus = (scene.getKeyboardFocus() != null && !chatfield.hasKeyboard()) && !(ui.minimapfrag.shown() && !(scene.getKeyboardFocus() instanceof TextField));
 
-            if(input.keyTap(Binding.chat) && !hasOtherFocus && !lastFrameHadFocus && !ui.consolefrag.shown()){
+            if((!mindustry.client.VanillaLook.on || net.active()) && input.keyTap(Binding.chat) && !hasOtherFocus && !lastFrameHadFocus && !ui.consolefrag.shown()){
                 toggle();
             }
 
@@ -118,7 +119,7 @@ public class ChatFragment extends Table{
 
     // FINISHME: Awful.
     void updateCompletion() {
-        if (Autocomplete.matches(chatfield.getText())) {
+        if (!mindustry.client.VanillaLook.on && Autocomplete.matches(chatfield.getText())) {
             Seq<Autocompleteable> oldCompletion = completion;
             completion = Autocomplete.closest(chatfield.getText()).retainAll(item -> item.matches(chatfield.getText()) > 0.5f);
             if (completion.size > 4) completion.removeRange(0, completion.size - 5);
@@ -151,11 +152,11 @@ public class ChatFragment extends Table{
         chatfield = new TextField("", new TextFieldStyle(scene.getStyle(TextFieldStyle.class))) {
             // Another scuffed way to allow pasting long js
             {
-                layout.ignoreMarkup = false;
+                if(!mindustry.client.VanillaLook.on) layout.ignoreMarkup = false;
             }
             @Override
             public void paste(String content, boolean fireChangeEvent) {
-                if (content != null && (content.startsWith("!js ") || content.startsWith("!kt ")) &&
+                if (!mindustry.client.VanillaLook.on && content != null && (content.startsWith("!js ") || content.startsWith("!kt ")) &&
                     Math.min(hasSelection ? selectionStart : Integer.MAX_VALUE, cursor) == 0) // Only increase length if pasting into front of text
                         chatfield.setMaxLength(0);
                 super.paste(content, fireChangeEvent);
@@ -167,6 +168,7 @@ public class ChatFragment extends Table{
         chatfield.setProgrammaticChangeEvents(true);
         chatfield.setFilter((f, c) -> c != '\t'); // Using .changed(...) and allowing tabs causes problems for tab completion and cursor position, .typed(...) doesn't do what I need
         chatfield.changed(() -> {
+            if(mindustry.client.VanillaLook.on) return; //ни замен «!b » -> «!builder », ни особых лимитов длины
             updateMaxLength();
 
             // FINISHME: Implement proper replacement & string interpolation system
@@ -192,11 +194,13 @@ public class ChatFragment extends Table{
         chatfield.getStyle().background = null;
         chatfield.getStyle().fontColor = Color.white;
         chatfield.setStyle(chatfield.getStyle());
-        chatfield.setOnlyFontChars(false);
+        if(!mindustry.client.VanillaLook.on) chatfield.setOnlyFontChars(false);
 
         bottom().left().marginBottom(offsety).marginLeft(offsetx * 2);
-        button(Icon.uploadSmall, uploadStyle, UploadDialog.INSTANCE::show).padRight(5f).tooltip("@client.uploadimages").visible(() -> shown).checked(h -> UploadDialog.INSTANCE.hasImage());
-        add(fieldlabel).padBottom(6f);
+        if(!mindustry.client.VanillaLook.on){ //кнопки загрузки картинок в ванили нет (и место под неё не держим)
+            button(Icon.uploadSmall, uploadStyle, UploadDialog.INSTANCE::show).padRight(5f).tooltip("@client.uploadimages").visible(() -> shown).checked(h -> UploadDialog.INSTANCE.hasImage());
+            add(fieldlabel).padBottom(6f);
+        }
         chatfield.typed(this::handleType);
 
         bottom().left().marginBottom(offsety).marginLeft(offsetx * 2).add(fieldlabel).padBottom(6f);
@@ -232,6 +236,10 @@ public class ChatFragment extends Table{
     }
 
     private void updateMaxLength(String text) {
+        if(mindustry.client.VanillaLook.on){
+            chatfield.setMaxLength(maxTextLength);
+            return;
+        }
         int max = maxTextLength;
         if (Server.io.b()) max = 256; // io allows longer messages FINISHME: Add this to fooplugin as an optional feature with a length specified by packet? Would require server to run a custom jar or provide their own mixin
         max -= 2; // Account for 2 char message id
@@ -464,6 +472,11 @@ public class ChatFragment extends Table{
 
         if(history.size < 2 || !history.get(1).equals(message)) history.insert(1, message.replaceFirst("^" + mode.normalizedPrefix(), ""));
 
+        if(mindustry.client.VanillaLook.on){
+            sendVanilla(message);
+            return;
+        }
+
         // Allow sending commands with chat modes; "/t /help" becomes "/help", "/a !go" becomes "!go"
         for (ChatMode mode : ChatMode.all) {
             message = message.replaceFirst("^" + mode.prefix + " ([/!])", "$1");
@@ -502,6 +515,32 @@ public class ChatFragment extends Table{
         checkPing(message);
 
         handleClientCommand(message);
+    }
+
+    /** //sonka: отправка как в самой игре - без команд клиента, подстановок, градиента и подписи. */
+    private void sendVanilla(String message){
+        message = UI.formatIcons(message);
+        vanillaPing(message);
+        Events.fire(new ClientChatEvent(message));
+        Call.sendChatMessage(message);
+        if(message.startsWith(netServer.clientCommands.getPrefix() + "sync")) ClientVars.syncing = true; //нужно самой синхронизации
+    }
+
+    /** Ванильный формат метки: "x,y [text]". */
+    private void vanillaPing(String message){
+        int comma = message.indexOf(',');
+        if(comma == -1) return;
+
+        int space = message.indexOf(' ', comma + 1);
+        boolean extra = false;
+        if(space == comma + 1){
+            extra = true;
+            space = message.indexOf(' ', comma + 2);
+        }
+        if(space == -1) return;
+
+        int x = Strings.parseInt(message, 10, -1, 0, comma), y = Strings.parseInt(message, 10, -1, comma + 1 + (extra ? 1 : 0), space);
+        if(world.tiles.in(x, y)) Call.pingLocation(player, x * tilesize, y * tilesize, message.substring(space).trim());
     }
 
     public static CommandHandler.CommandResponse handleClientCommand(String message){
@@ -822,9 +861,9 @@ public class ChatFragment extends Table{
         normal(""),
         team("/t"),
         // set disableadminchatifsolo to true if you want to hide admin chat as a solo admin.
-        admin("/a", () -> player.admin && (!settings.getBool("disableadminchatifsolo") || Groups.player.count(p -> p.admin) > 1)),
-        staff("/s", () -> Server.fish.b() && settings.getBool("fish-staff", false)),
-        client("!c");
+        admin("/a", () -> player.admin && (mindustry.client.VanillaLook.on || !settings.getBool("disableadminchatifsolo") || Groups.player.count(p -> p.admin) > 1)),
+        staff("/s", () -> !mindustry.client.VanillaLook.on && Server.fish.b() && settings.getBool("fish-staff", false)),
+        client("!c", () -> !mindustry.client.VanillaLook.on);
 
         public String prefix;
         public Boolp valid;

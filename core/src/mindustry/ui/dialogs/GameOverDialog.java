@@ -137,7 +137,7 @@ public class GameOverDialog extends BaseDialog{
                     logic.reset();
                 }
             }).size(140f, 60f);
-                buttons.button("@continue", () -> {
+                if(!mindustry.client.VanillaLook.on) buttons.button("@continue", () -> {
                     hide();
                     state.rules.canGameOver = false;
                     // is automatically set back to default value at Logic.reset by creation of new state (i think)

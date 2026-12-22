@@ -326,7 +326,9 @@ public class Weather extends UnlockableContent{
         @Override
         public void draw(){
             float alpha = Core.settings.getInt("weatheropacity") / 100f;
-            if(renderer.weatherAlpha > 0.0001f && opacity > 0.01f && alpha > 0.01f && renderer.drawWeather){
+            //sonka: в ванильном виде вместо ползунка клиента - ванильная галочка «погода»
+            if(renderer.weatherAlpha > 0.0001f && opacity > 0.01f && alpha > 0.01f && renderer.drawWeather
+                && (!mindustry.client.VanillaLook.on || Core.settings.getBool("showweather", true))){
                 Draw.draw(Layer.weather, () -> {
                     Draw.alpha(renderer.weatherAlpha * opacity * weather.opacityMultiplier * alpha);
                     weather.drawOver(self());

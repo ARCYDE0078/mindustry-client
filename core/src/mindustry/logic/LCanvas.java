@@ -63,7 +63,7 @@ public class LCanvas extends Table{
     }
 
     public static boolean isCompact(){
-        return Core.graphics.getWidth() < Scl.scl(900f);
+        return Core.graphics.getWidth() < Scl.scl(900f) * (mindustry.client.VanillaLook.on ? 1.2f : 1f);
     }
 
 
@@ -278,7 +278,8 @@ public class LCanvas extends Table{
             float cy = 0;
             seq.clear();
 
-            float totalHeight = children.sumf(e -> e.getHeight() + space);
+            //sonka: getHeight() при открытии готового кода ещё старый - блоки встают выше середины, в ванильном виде считаем как ваниль
+            float totalHeight = children.sumf(e -> (mindustry.client.VanillaLook.on ? e.getPrefHeight() : e.getHeight()) + space);
 
             height = prefHeight = totalHeight;
             width = prefWidth = Scl.scl(targetWidth);
@@ -418,18 +419,21 @@ public class LCanvas extends Table{
 
                 addressLabel = t.add(index + "").style(Styles.outlineLabel).color(color).padRight(8).get();
 
-                t.button(Icon.add, Styles.logici, () -> Vars.ui.logic.showAddDialog(index + 1)).tooltip("Add Here")
+                var addHere = t.button(Icon.add, Styles.logici, () -> Vars.ui.logic.showAddDialog(index + 1))
                     .disabled(b -> canvas.statements.getChildren().size >= LExecutor.maxInstructions).size(24f).padRight(6);
+                if(!mindustry.client.VanillaLook.on) addHere.tooltip("Add Here");
 
                 t.button(Icon.copy, Styles.logici, this::copy).size(24f).padRight(6).disabled(i -> canvas.statements.getChildren().size >= LExecutor.maxInstructions);
 
-                t.button(Icon.paste, Styles.logici, () -> {
-                    try {
-                        this.paste(LAssembler.read(Core.app.getClipboardText().replace("\r\n", "\n"), privileged));
-                    } catch (Throwable e) {
-                        ui.showException(e);
-                    }
-                }).size(24f).padRight(6).tooltip("Paste Here");
+                if(!mindustry.client.VanillaLook.on){
+                    t.button(Icon.paste, Styles.logici, () -> {
+                        try {
+                            this.paste(LAssembler.read(Core.app.getClipboardText().replace("\r\n", "\n"), privileged));
+                        } catch (Throwable e) {
+                            ui.showException(e);
+                        }
+                    }).size(24f).padRight(6).tooltip("Paste Here");
+                }
 
                 var temp = t.button(Icon.cancel, Styles.logici, () -> {
                     remove();
@@ -631,7 +635,8 @@ public class LCanvas extends Table{
                     localToStageCoordinates(Tmp.v1.set(x, y));
                     StatementElem elem = canvas.hovered;
 
-                    setter.get(elem); // Changed to allow jumping to self
+                    //sonka: клиент разрешает переход на саму себя, в игре - нет
+                    setter.get(mindustry.client.VanillaLook.on && elem != null && isDescendantOf(elem) ? null : elem);
                     canvas.recalculate();
                     selecting = false;
                     jumping = false;
@@ -644,7 +649,7 @@ public class LCanvas extends Table{
                 }
 
                 colored = listener.isOver() || selecting;
-                if(colored){
+                if(colored && !mindustry.client.VanillaLook.on){ //радуга - клиентская
                     getColor((Time.globalTime / 60f / 2f) % 3f);
                 }
                 setColor(colored ? hoverColor : defaultColor);
@@ -735,6 +740,35 @@ public class LCanvas extends Table{
             Draw.reset();
         }
 
+        private float uiHeight = 60f;
+
+        /** sonka: переходы как в игре - трапеции вместо скруглённых линий клиента с бегущими стрелками. */
+        private void drawVanillaCurve(float x, float y, float x2, float y2){
+            Lines.stroke(Scl.scl(4f), button.color);
+            Draw.alpha(parentAlpha);
+
+            //у непривязанного перехода в игре высота уровня 0
+            int level = button.to.get() == null ? 0 : Math.max(heightx, 0);
+            uiHeight = Mathf.lerp(Scl.scl(Core.graphics.isPortrait() ? 20f : 40f) + Scl.scl(Core.graphics.isPortrait() ? 8f : 10f) * level,
+                uiHeight, Mathf.pow(0.9f, Time.delta));
+
+            float dy = (y2 == y ? 0f : y2 > y ? 1f : -1f) * uiHeight * 0.5f;
+            if(Intersector.intersectSegments(x, y, x + uiHeight, y + dy, x2, y2, x + uiHeight, y2 - dy, Tmp.v3)){
+                Lines.beginLine();
+                Lines.linePoint(x, y);
+                Lines.linePoint(Tmp.v3.x, Tmp.v3.y);
+                Lines.linePoint(x2, y2);
+                Lines.endLine();
+            }else{
+                Lines.beginLine();
+                Lines.linePoint(x, y);
+                Lines.linePoint(x + uiHeight, y + dy);
+                Lines.linePoint(x + uiHeight, y2 - dy);
+                Lines.linePoint(x2, y2);
+                Lines.endLine();
+            }
+        }
+
         static float lineWidth = 3f, heightSpacing = 8f, idealCurveRadius = 8f;
         static float arrowInterval = 5f;
         static float arrowSpeed;
@@ -744,6 +778,10 @@ public class LCanvas extends Table{
         public void drawCurve(float x, float y, float x2, float y2){
             float cHeight = Core.graphics.getHeight();
             if((y > cHeight && y2 > cHeight) || (y < 0 && y2 < 0)) return; //TODO: shift this to the draw method to prevent unnecessary calc?
+            if(mindustry.client.VanillaLook.on){
+                drawVanillaCurve(x, y, x2, y2);
+                return;
+            }
             float yNew = Mathf.clamp(y, -lineWidth, cHeight + lineWidth), y2New = Mathf.clamp(y2, -lineWidth, cHeight + lineWidth); // margin so that curves are not partially cut off
             boolean draw1curve = yNew == y, draw2curve = y2New == y2;
             float curveRadius = Math.min(idealCurveRadius, Math.abs((y2 - y) / 2));

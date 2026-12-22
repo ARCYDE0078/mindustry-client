@@ -605,7 +605,7 @@ public class BlockRenderer{
                 }
             }
 
-            if(build != null && block.hasConsumers/* && build.team == pteam*/){
+            if(build != null && block.hasConsumers && (!VanillaLook.on || build.team == pteam)){ //ванильный вид: чужие лампочки состояния не показываем
                 tileWithConsumerView.add(build);
             }
 

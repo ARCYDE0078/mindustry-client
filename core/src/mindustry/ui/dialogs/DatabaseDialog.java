@@ -177,7 +177,7 @@ public class DatabaseDialog extends BaseDialog{
                         int count = 0;
 
                         for(var unlock : array){
-                            Image image = unlocked(unlock) || state.isMenu() ? new Image(new TextureRegionDrawable(unlock.uiIcon), mobile ? Color.white : Color.lightGray).setScaling(Scaling.fit) : new Image(Icon.lock, Pal.gray);
+                            Image image = unlocked(unlock) || (state.isMenu() && !mindustry.client.VanillaLook.on) ? new Image(new TextureRegionDrawable(unlock.uiIcon), mobile ? Color.white : Color.lightGray).setScaling(Scaling.fit) : new Image(Icon.lock, Pal.gray);
 
                             //banned cross and patched icon
                             list.stack(image, new Stack(){{
@@ -198,12 +198,12 @@ public class DatabaseDialog extends BaseDialog{
 
                             ClickListener listener = new ClickListener();
                             image.addListener(listener);
-                            if(!mobile && (unlocked(unlock) || state.isMenu())){
+                            if(!mobile && (unlocked(unlock) || (state.isMenu() && !mindustry.client.VanillaLook.on))){
                                 image.addListener(new HandCursorListener());
                                 image.update(() -> image.color.lerp(!listener.isOver() ? Color.lightGray : Color.white, Mathf.clamp(0.4f * Time.delta)));
                             }
 
-                            if(unlocked(unlock) || state.isMenu()){
+                            if(unlocked(unlock) || (state.isMenu() && !mindustry.client.VanillaLook.on)){
                                 image.clicked(() -> {
                                     if(input.keyDown(KeyCode.shiftLeft) && Fonts.getUnicode(unlock.name) != 0){
                                         app.setClipboardText((char)Fonts.getUnicode(unlock.name) + "");

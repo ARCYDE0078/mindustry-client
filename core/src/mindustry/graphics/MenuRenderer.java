@@ -294,7 +294,7 @@ public class MenuRenderer implements Disposable{
 
     public void render(){
         
-        if (Core.input.keyTap(KeyCode.h) && Core.scene.getKeyboardFocus() == null) {
+        if (!mindustry.client.VanillaLook.on && Core.input.keyTap(KeyCode.h) && Core.scene.getKeyboardFocus() == null) {
             if(Core.input.shift()){
                 Core.app.post(this::refresh);
             } else {

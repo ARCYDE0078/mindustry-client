@@ -82,11 +82,13 @@ public class JoinDialog extends BaseDialog{
 
         if(infoButton) buttons.add().width(60f);
         buttons.add().growX().width(-1);
-        buttons.button("", () -> {
-            beList ^= true;
-            defaultServers.clear();
-            fetchServers(beList ? serverJsonBeURLs : serverJsonURLs, 0, true);
-        }).update(b -> b.setText("Use " + (beList ? "v8" : "BE") + " server list")).wrapLabel(false).height(64);
+        if(!mindustry.client.VanillaLook.on){
+            buttons.button("", () -> {
+                beList ^= true;
+                defaultServers.clear();
+                fetchServers(beList ? serverJsonBeURLs : serverJsonURLs, 0, true);
+            }).update(b -> b.setText("Use " + (beList ? "v8" : "BE") + " server list")).wrapLabel(false).height(64);
+        }
 
         addCloseButton(mobile ? 190f : 210f);
 
@@ -196,7 +198,7 @@ public class JoinDialog extends BaseDialog{
             inner.button(Icon.upOpen, Styles.emptyi, () -> {
                 moveRemote(server, -1);
 
-            }).margin(3f).pad(2).padTop(6f).top().right();
+            }).margin(3f).pad(mindustry.client.VanillaLook.on ? 0f : 2f).padTop(6f).top().right();
 
             inner.button(Icon.downOpen, Styles.emptyi, () -> {
                 moveRemote(server, +1);
@@ -219,7 +221,7 @@ public class JoinDialog extends BaseDialog{
                     setupRemote();
                     refreshRemote();
                 });
-            }).margin(3f).pad(2).padTop(6).top().right();
+            }).margin(3f).pad(mindustry.client.VanillaLook.on ? 6f : 2f).padTop(6).top().right();
 
             button.row();
 
@@ -325,7 +327,7 @@ public class JoinDialog extends BaseDialog{
             t.add(("[lightgray]" + Core.bundle.format("save.map", host.mapname) + "[lightgray] / " + (host.modeName == null ? host.mode.toString() : host.modeName)).replace('\n', ' ')).width(twidth).left().ellipsis(true).row();
 
             if(host.ping > 0){
-                t.add(Iconc.chartBar + " " + host.ping + "ms" + "   " + host.address + ":" + host.port).style(Styles.outlineLabel).color(Pal.gray).left();
+                t.add(Iconc.chartBar + " " + host.ping + "ms" + (mindustry.client.VanillaLook.on ? "" : "   " + host.address + ":" + host.port)).style(Styles.outlineLabel).color(Pal.gray).left();
             }
         }).growY().growX().left().bottom();
     }
@@ -368,12 +370,14 @@ public class JoinDialog extends BaseDialog{
             }).size(54f).get();
             button.update(() -> button.getStyle().imageUpColor = player.color());
 
-            // sonka: редактор градиентного ника - живёт рядом с полем ника, т.к. пишет в ту же настройку "name"
-            t.button(Icon.pencil, Styles.squarei, 40, () -> new NameGradientDialog().show()).size(54f).padLeft(4f).tooltip("@client.namegradient.title");
-            // sonka: любой цвет ника цветовой меткой [#rrggbb] + палитра цвета игрока
-            t.button(Icon.pick, Styles.squarei, 40, () -> new sonkaextras.NickColorDialog().show()).size(54f).padLeft(4f).tooltip("@client.nickcolor.title");
-            // sonka: выбор аккаунта (UUID) в одно касание - применяется со следующего подключения
-            t.button(Icon.players, Styles.squarei, 40, sonkaextras.accounts.AccountsDialog::showPicker).size(54f).padLeft(4f).tooltip("@client.sonka.accounts.title");
+            if(!mindustry.client.VanillaLook.on){
+                // sonka: редактор градиентного ника - живёт рядом с полем ника, т.к. пишет в ту же настройку "name"
+                t.button(Icon.pencil, Styles.squarei, 40, () -> new NameGradientDialog().show()).size(54f).padLeft(4f).tooltip("@client.namegradient.title");
+                // sonka: любой цвет ника цветовой меткой [#rrggbb] + палитра цвета игрока
+                t.button(Icon.pick, Styles.squarei, 40, () -> new sonkaextras.NickColorDialog().show()).size(54f).padLeft(4f).tooltip("@client.nickcolor.title");
+                // sonka: выбор аккаунта (UUID) в одно касание - применяется со следующего подключения
+                t.button(Icon.players, Styles.squarei, 40, sonkaextras.accounts.AccountsDialog::showPicker).size(54f).padLeft(4f).tooltip("@client.sonka.accounts.title");
+            }
         }).width(w).height(70f).pad(4);
         cont.row();
         cont.add(pane).width((w + 5) * columns() + 33).pad(0);
@@ -443,7 +447,7 @@ public class JoinDialog extends BaseDialog{
             fetchServers();
         }
 
-        if(fetchingCommunityServersErrored){ // FINISHME: Bundle
+        if(fetchingCommunityServersErrored && !mindustry.client.VanillaLook.on){ // FINISHME: Bundle
             global.add("Error: Unable to fetch community servers list.").color(Color.red).center();
             global.row();
         }
@@ -601,7 +605,9 @@ public class JoinDialog extends BaseDialog{
                 safeConnect(host.address, host.port, host.version);
             }
         }).width(w).padBottom(7).padRight(4f).top().left().growY().uniformY().get();
-        button[0].clicked(l -> l.setButton(KeyCode.mouseRight), () -> Core.app.setClipboardText(host.address)); // FINISHME: (Mar 2024) does this still work with the new changes here?
+        if(!mindustry.client.VanillaLook.on){
+            button[0].clicked(l -> l.setButton(KeyCode.mouseRight), () -> Core.app.setClipboardText(host.address)); // FINISHME: (Mar 2024) does this still work with the new changes here?
+        }
 
 
         Table inner = new Table(Tex.whiteui);
@@ -631,6 +637,18 @@ public class JoinDialog extends BaseDialog{
     }
 
     void finishLocalHosts(){
+        if(mindustry.client.VanillaLook.on){
+            if(totalHosts == 0){
+                local.clear();
+                local.background(Tex.button);
+                local.add("@hosts.none").pad(10f);
+                local.add().growX();
+                local.button(Icon.refresh, this::refreshLocal).pad(-12f).padLeft(0).size(70f);
+            }else{
+                local.background(null);
+            }
+            return;
+        }
         Table t = new Table(Tex.button);
         Table ta = new Table();
         if(steam){

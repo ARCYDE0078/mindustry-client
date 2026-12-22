@@ -144,52 +144,54 @@ public abstract class MapListDialog extends BaseDialog{
         cont.add(search).growX();
         cont.row();
 
-        //sonka: постоянная строка тегов карт под поиском - по образцу SchematicsDialog (там теги
-        //видны всегда, не спрятаны в оверлей фильтров); первая версия прятала их в showMapFilters(),
-        //sonka попросил вынести на видное место, как у схем
-        cont.table(in -> {
-            in.left();
-            in.add("@client.sonka.maptags.filter").padRight(4);
+        if(!mindustry.client.VanillaLook.on){
+            //sonka: постоянная строка тегов карт под поиском - по образцу SchematicsDialog (там теги
+            //видны всегда, не спрятаны в оверлей фильтров); первая версия прятала их в showMapFilters(),
+            //sonka попросил вынести на видное место, как у схем
+            cont.table(in -> {
+                in.left();
+                in.add("@client.sonka.maptags.filter").padRight(4);
 
-            in.pane(Styles.noBarPane, t -> {
-                rebuildMapTags = () -> {
-                    t.clearChildren();
-                    t.left();
+                in.pane(Styles.noBarPane, t -> {
+                    rebuildMapTags = () -> {
+                        t.clearChildren();
+                        t.left();
 
-                    ObjectMap<String, Integer> counts = MapTags.allTags();
-                    Seq<String> known = counts.keys().toSeq();
-                    known.sort();
+                        ObjectMap<String, Integer> counts = MapTags.allTags();
+                        Seq<String> known = counts.keys().toSeq();
+                        known.sort();
 
-                    t.defaults().pad(2).height(mapTagH);
-                    if(known.isEmpty()){
-                        t.add("@client.sonka.maptags.none").color(Color.lightGray).padRight(6f);
-                    }else{
-                        for(String tag : known){
-                            t.button(tag, Styles.togglet, () -> {
-                                if(selectedMapTags.contains(tag)) selectedMapTags.remove(tag);
-                                else selectedMapTags.add(tag);
-                                rebuildMaps();
-                            }).checked(selectedMapTags.contains(tag)).with(c -> c.getLabel().setWrap(false));
+                        t.defaults().pad(2).height(mapTagH);
+                        if(known.isEmpty()){
+                            t.add("@client.sonka.maptags.none").color(Color.lightGray).padRight(6f);
+                        }else{
+                            for(String tag : known){
+                                t.button(tag, Styles.togglet, () -> {
+                                    if(selectedMapTags.contains(tag)) selectedMapTags.remove(tag);
+                                    else selectedMapTags.add(tag);
+                                    rebuildMaps();
+                                }).checked(selectedMapTags.contains(tag)).with(c -> c.getLabel().setWrap(false));
+                            }
                         }
-                    }
-                };
-                rebuildMapTags.run();
-            }).fillX().height(mapTagH).scrollY(false);
-
-            in.button(Icon.pencilSmall, Styles.emptyi, mapTagH * 0.4f, () -> {
-                MapTagsDialog dialog = new MapTagsDialog();
-                //переименование/удаление тега могло затронуть выбранные фильтры - вычищаем то,
-                //чего больше не существует, иначе фильтр молча продолжит требовать удалённый тег
-                dialog.onChange = () -> {
-                    ObjectMap<String, Integer> fresh = MapTags.allTags();
-                    selectedMapTags.removeAll(s -> !fresh.containsKey(s));
+                    };
                     rebuildMapTags.run();
-                    rebuildMaps();
-                };
-                dialog.show();
-            }).size(mapTagH).tooltip("@client.sonka.maptags.manage");
-        }).height(mapTagH).fillX().padBottom(4);
-        cont.row();
+                }).fillX().height(mapTagH).scrollY(false);
+
+                in.button(Icon.pencilSmall, Styles.emptyi, mapTagH * 0.4f, () -> {
+                    MapTagsDialog dialog = new MapTagsDialog();
+                    //переименование/удаление тега могло затронуть выбранные фильтры - вычищаем то,
+                    //чего больше не существует, иначе фильтр молча продолжит требовать удалённый тег
+                    dialog.onChange = () -> {
+                        ObjectMap<String, Integer> fresh = MapTags.allTags();
+                        selectedMapTags.removeAll(s -> !fresh.containsKey(s));
+                        rebuildMapTags.run();
+                        rebuildMaps();
+                    };
+                    dialog.show();
+                }).size(mapTagH).tooltip("@client.sonka.maptags.manage");
+            }).height(mapTagH).fillX().padBottom(4);
+            cont.row();
+        }
 
         cont.add(pane).padLeft(28f).uniformX().grow().padBottom(64f);
     }
@@ -275,14 +277,16 @@ public abstract class MapListDialog extends BaseDialog{
                     t.add().size(16f).pad(4f);
                 }
 
-                //sonka: тег-кнопка карты (MapTags) - правый край верхней строки карточки, по
-                //аналогии с кнопкой "тег-редактора" у схем
-                t.add().growX();
-                t.button(Icon.pencilSmall, Styles.emptyi, 12f, () -> new MapTagEditDialog(map){{
-                    //новый тег на карточке мог быть первым использованием этого имени - строка тегов
-                    //под поиском должна узнать о нём сразу, не дожидаясь переоткрытия диалога
-                    onChange = () -> { rebuildMaps(); rebuildMapTags.run(); };
-                }}.show()).size(20f).tooltip("@client.sonka.maptags.edit");
+                if(!mindustry.client.VanillaLook.on){
+                    //sonka: тег-кнопка карты (MapTags) - правый край верхней строки карточки, по
+                    //аналогии с кнопкой "тег-редактора" у схем
+                    t.add().growX();
+                    t.button(Icon.pencilSmall, Styles.emptyi, 12f, () -> new MapTagEditDialog(map){{
+                        //новый тег на карточке мог быть первым использованием этого имени - строка тегов
+                        //под поиском должна узнать о нём сразу, не дожидаясь переоткрытия диалога
+                        onChange = () -> { rebuildMaps(); rebuildMapTags.run(); };
+                    }}.show()).size(20f).tooltip("@client.sonka.maptags.edit");
+                }
             }).left().growX().row();
 
             button.add(map.name()).width(mapsize - 18f).center().get().setEllipsis(true);

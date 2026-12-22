@@ -68,7 +68,7 @@ object ComponentBoot {
     }
 
     /** Включён ли компонент на ЭТОМ запуске (снимок настройки на момент первого обращения). */
-    @JvmStatic fun enabled(id: String) = id !in disabled
+    @JvmStatic fun enabled(id: String) = !VanillaLook.on && id !in disabled
 
     private fun stored(): MutableSet<String> =
         Core.settings.getString(KEY, "").split(',').map { it.trim() }.filter { it.isNotEmpty() }.toMutableSet()

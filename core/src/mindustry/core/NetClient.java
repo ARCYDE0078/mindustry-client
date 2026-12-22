@@ -337,7 +337,7 @@ public class NetClient implements ApplicationListener{
         // message is the full formatted message from the server, including the sender
         // unformatted is the message content itself, i.e. "gg", null for server messages
         // playersender is exactly what you think it is, null for server messages
-        if(Server.current.blockMessage(message, unformatted, playersender)) return;
+        if(!mindustry.client.VanillaLook.on && Server.current.blockMessage(message, unformatted, playersender)) return;
 
         // Server's own antispam (Administration's action filter) warns like this at most once per ~2s
         // once we're over its configured interactRateLimit but still under the interactRateKick
@@ -354,7 +354,7 @@ public class NetClient implements ApplicationListener{
             var prefix = "";
 
             // Add wrench to client user messages, highlight if enabled
-            if (playersender != null && playersender.fooUser && playersender != player) {
+            if (!mindustry.client.VanillaLook.on && playersender != null && playersender.fooUser && playersender != player) {
                 prefix = Iconc.wrench + " ";
                 if (Core.settings.getBool("highlightclientmsg")) background = ClientVars.user;
             }
@@ -366,8 +366,10 @@ public class NetClient implements ApplicationListener{
                 );
 
             // highlight coords and set as the last position
-            unformatted = processCoords(unformatted, true);
-            message = processCoords(message, unformatted == null);
+            if(!mindustry.client.VanillaLook.on){
+                unformatted = processCoords(unformatted, true);
+                message = processCoords(message, unformatted == null);
+            }
 
             ChatFragment.ChatMessage output;
 
@@ -381,7 +383,7 @@ public class NetClient implements ApplicationListener{
             } else {
                 // server message, unformatted is ignored
                 output = ui.chatfrag.addMsg(message);
-                Server.current.handleButtons(output);
+                if(!mindustry.client.VanillaLook.on) Server.current.handleButtons(output);
             }
 
             findCoords(output);
@@ -402,10 +404,16 @@ public class NetClient implements ApplicationListener{
     //equivalent to above method but there's no sender and no console log
     @Remote(called = Loc.server, targets = Loc.server)
     public static void sendMessage(String message){
-        if(Server.current.blockMessage(message, message, null)) return;
+        if(!mindustry.client.VanillaLook.on && Server.current.blockMessage(message, message, null)) return;
         if(Vars.ui == null) return;
 
         if (Core.settings.getBool("logmsgstoconsole") && net.client()) Log.infoTag("Chat (Server)", Strings.stripColors(InvisibleCharCoder.INSTANCE.strip(message)));
+        if(mindustry.client.VanillaLook.on){
+            //sonka: ванильный вид - строка как есть, без подсветки координат и кнопок под ней
+            Vars.ui.chatfrag.addMsg(message);
+            Sounds.uiChat.play();
+            return;
+        }
         message = processCoords(message, true);
         var output = Vars.ui.chatfrag.addMsg(message);
 
@@ -469,6 +477,7 @@ public class NetClient implements ApplicationListener{
 
     /** Finds coordinates in a message and makes them clickable */
     public static ChatFragment.ChatMessage findCoords(ChatFragment.ChatMessage msg) {
+        if(mindustry.client.VanillaLook.on) return msg;
         findCoords(Strings.stripColors(InvisibleCharCoder.INSTANCE.strip(msg.formattedMessage)))
             .each(c -> msg.addButton(c.start, c.end, () -> Spectate.INSTANCE.spectate(c.pos)));
         return msg;
@@ -476,6 +485,7 @@ public class NetClient implements ApplicationListener{
 
     /** Finds links in a message and makes them clickable */
     public static ChatFragment.ChatMessage findLinks(ChatFragment.ChatMessage msg, int start) {
+        if(mindustry.client.VanillaLook.on) return msg;
         Matcher matcher = linkPattern.matcher(Strings.stripColors(InvisibleCharCoder.INSTANCE.strip(msg.formattedMessage)));
         while (matcher.find()) {
             var res = matcher.toMatchResult();
@@ -492,6 +502,7 @@ public class NetClient implements ApplicationListener{
     }
 
     public static ChatFragment.ChatMessage findPlayerName(ChatFragment.ChatMessage msg, Player playerSender){
+        if(mindustry.client.VanillaLook.on) return msg;
         msg.addButton(playerSender.plainName(), () -> Spectate.INSTANCE.spectate(playerSender)); // FINISHME: Maybe we should only check for this in the first few characters of the message?
         return msg;
     }

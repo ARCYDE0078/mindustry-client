@@ -283,7 +283,8 @@ public final class CursorCustomizer{
      */
     public static void load(){
         if(Vars.headless || Vars.ui == null) return;
-        if(Vars.mobile){
+        //sonka: в ванильном виде курсоры игры, без настроек кастомизации
+        if(Vars.mobile || mindustry.client.VanillaLook.on){
             Vars.ui.drillCursor = Core.graphics.newCursor("drill", Fonts.cursorScale());
             Vars.ui.unloadCursor = Core.graphics.newCursor("unload", Fonts.cursorScale());
             Vars.ui.targetCursor = Core.graphics.newCursor("target", Fonts.cursorScale());
@@ -312,7 +313,7 @@ public final class CursorCustomizer{
      * (иначе выходит немедленно - обычный, полностью статичный случай стоит одну проверку).
      */
     public static void updateAnimated(){
-        if(Vars.headless || Vars.mobile || Vars.ui == null || !anyAnimated()) return;
+        if(Vars.headless || Vars.mobile || Vars.ui == null || mindustry.client.VanillaLook.on || !anyAnimated()) return;
         if(animFrame++ % REGEN_INTERVAL != 0) return;
         Seq<Slot> animated = new Seq<>();
         for(Slot s : slots) if(isAnimated(s)) animated.add(s);

@@ -149,7 +149,7 @@ public class BaseTurret extends Block{
 
         @Override
         public void drawSelect(){
-            Drawf.dashCircle(x, y, range(), team.color, Color.lightGray);
+            Drawf.dashCircle(x, y, range(), team.color, mindustry.client.VanillaLook.on ? Pal.gray : Color.lightGray);
         }
 
         public float estimateDps(){

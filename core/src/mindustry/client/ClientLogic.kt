@@ -42,6 +42,25 @@ class ClientLogic {
 
     /** Create event listeners */
     init {
+        if (VanillaLook.on) vanillaHandlers() else handlers()
+    }
+
+    /** Ванильный вид: из всего, что клиент делает на событиях, оставляем то, без чего игра сломается. */
+    private fun vanillaHandlers() {
+        Events.on(ClientLoadEvent::class.java) {
+            handleMenuTasksAsync() // звуки, музыка и превью карт грузятся именно отсюда
+            UnitType.drawAllItems = false
+            UnitType.formationAlpha = 1f // по умолчанию в UnitType стоит -1, с ним чужие юниты стали бы невидимыми
+            UnitType.hitboxAlpha = 0f
+            Navigation.navigator.init()
+        }
+        Events.run(Trigger.draw) {
+            camera.bounds(cameraBounds)
+            cameraBounds.grow(2 * tilesizeF)
+        }
+    }
+
+    private fun handlers() {
         mindustry.client.utils.CoreDeathAlarm.init()
         Events.on(ServerJoinEvent::class.java) { // Run just after the player joins a server
             Spectate.pos = null

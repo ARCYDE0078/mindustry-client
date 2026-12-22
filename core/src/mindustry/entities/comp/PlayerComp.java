@@ -270,8 +270,9 @@ abstract class PlayerComp implements UnitController, Entityc, Syncc, Timerc, Dra
 
         textFadeTime -= Time.delta / (60 * 5);
 
-        fooUser = FloatEmbed.isEmbedded(mouseX, ClientVars.FOO_USER) && (FloatEmbed.isEmbedded(mouseY, ClientVars.ASSISTING) || FloatEmbed.isEmbedded(mouseY, ClientVars.FOO_USER));
-        assisting = (FloatEmbed.isEmbedded(mouseX, ClientVars.FOO_USER) || FloatEmbed.isEmbedded(mouseX, ClientVars.ASSISTING)) && FloatEmbed.isEmbedded(mouseY, ClientVars.ASSISTING);
+        //sonka: в ванильном виде чужих пользователей клиента не помечаем (значок ключа, прозрачность помощников)
+        fooUser = !VanillaLook.on && FloatEmbed.isEmbedded(mouseX, ClientVars.FOO_USER) && (FloatEmbed.isEmbedded(mouseY, ClientVars.ASSISTING) || FloatEmbed.isEmbedded(mouseY, ClientVars.FOO_USER));
+        assisting = !VanillaLook.on && (FloatEmbed.isEmbedded(mouseX, ClientVars.FOO_USER) || FloatEmbed.isEmbedded(mouseX, ClientVars.ASSISTING)) && FloatEmbed.isEmbedded(mouseY, ClientVars.ASSISTING);
     }
 
     public void checkSpawn(){
@@ -325,7 +326,7 @@ abstract class PlayerComp implements UnitController, Entityc, Syncc, Timerc, Dra
         if(this.unit != null){
             //un-control the old unit
             this.unit.resetController();
-            if(!headless && isLocal() && persistPlansFrom != this.unit) { // Plan persistence is client side only FINISHME: Move this to some other class
+            if(!headless && isLocal() && persistPlansFrom != this.unit && !VanillaLook.on) { // Plan persistence is client side only FINISHME: Move this to some other class
                 if(Navigation.currentlyFollowing instanceof BuildPath bp) bp.clearQueues();
                 persistPlans.clear(); // Don't want to stack multiple sets of plans...
                 persistPlans.ensureCapacity(this.unit.plans.size);
@@ -354,6 +355,10 @@ abstract class PlayerComp implements UnitController, Entityc, Syncc, Timerc, Dra
                 persistPlans.each(unit::addBuild);
                 persistPlans.clear();
                 persistPlans.shrink(); // Don't want an array hanging around in memory, replace it with a 0 element array
+            }
+            //sonka: ванильное поведение - при смене юнита выбранный блок сбрасывается
+            if(VanillaLook.on && !headless && isLocal()){
+                control.input.block = null;
             }
         }
 

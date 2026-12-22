@@ -692,7 +692,7 @@ public class Block extends UnlockableContent implements Senseable{
 
     public void addLiquidBar(Liquid liq){
         addBar("liquid-" + liq.name, entity -> !liq.unlockedNow() ? null : new Bar(
-            () -> Strings.format("@ (@)", liq.localizedName, UI.formatAmount(Mathf.round(entity.liquids.get(liq)))),
+            () -> mindustry.client.VanillaLook.on ? liq.localizedName : Strings.format("@ (@)", liq.localizedName, UI.formatAmount(Mathf.round(entity.liquids.get(liq)))),
             liq::barColor,
             () -> entity.liquids.get(liq) / liquidCapacity
         ));
@@ -702,7 +702,7 @@ public class Block extends UnlockableContent implements Senseable{
     public <T extends Building> void addLiquidBar(Func<T, Liquid> current){
         addBar("liquid", entity -> new Bar(
             () -> current.get((T)entity) == null || entity.liquids.get(current.get((T)entity)) <= 0.001f ? Core.bundle.get("bar.liquid") :
-                    Strings.format("@ (@)", current.get((T)entity).localizedName, UI.formatAmount(Mathf.round(entity.liquids.get(current.get((T)entity))))),
+                    mindustry.client.VanillaLook.on ? current.get((T)entity).localizedName : Strings.format("@ (@)", current.get((T)entity).localizedName, UI.formatAmount(Mathf.round(entity.liquids.get(current.get((T)entity))))),
             () -> current.get((T)entity) == null ? Color.clear : current.get((T)entity).barColor(),
             () -> current.get((T)entity) == null ? 0f : entity.liquids.get(current.get((T)entity)) / liquidCapacity)
         );
@@ -710,7 +710,7 @@ public class Block extends UnlockableContent implements Senseable{
 
     public void setBars(){
         addBar("health", entity -> new Bar(() ->
-            Strings.format("@ (@ / @)", Core.bundle.get("stat.health"), Strings.fixed(entity.health, 1),Strings.fixed(health, 1))
+            mindustry.client.VanillaLook.on ? Core.bundle.get("stat.health") : Strings.format("@ (@ / @)", Core.bundle.get("stat.health"), Strings.fixed(entity.health, 1),Strings.fixed(health, 1))
         , () -> Pal.health, entity::healthf).blink(Color.white));
 
         if(consPower != null){

@@ -715,6 +715,7 @@ public class LogicBlock extends Block{
 
         @Override
         public void drawSelect(){
+            if(mindustry.client.VanillaLook.on && !accessible()) return;
             var trace = Core.settings.getBool("tracelogicunits");
             Groups.unit.each(u -> u.controller() instanceof LogicAI ai && ai.controller == this && !ClientVars.hidingUnits && !(ClientVars.hidingAirUnits && u.isFlying()), unit -> {
                 Drawf.square(unit.x, unit.y, unit.hitSize, unit.rotation + 45);

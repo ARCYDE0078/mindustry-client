@@ -317,12 +317,15 @@ public class SettingsMenuDialog extends BaseDialog{
 
         row();
         ScrollPane pane = pane(prefs).grow().top().get();
-        pane.setFadeScrollBars(true);
-        pane.setCancelTouchFocus(false);
+        if(!mindustry.client.VanillaLook.on){
+            pane.setFadeScrollBars(true);
+            pane.setCancelTouchFocus(false);
+        }
         row();
         add(buttons).fillX();
 
         addSettings();
+        if(mindustry.client.VanillaLook.on) stripToVanilla();
 
         globalSearch = new SettingsSearch(this);
         byFunction = new SettingsByFunction(this);
@@ -403,8 +406,70 @@ public class SettingsMenuDialog extends BaseDialog{
         menu.add(key, Pal.accent).size(300f, 26f).left().padTop(8f).padLeft(4f).row();
     }
 
+    /** //sonka: ванильный вид - меню как в самой игре и одна дополнительная кнопка: вернуть клиент. */
+    private void vanillaMenu(){
+        TextButtonStyle style = Styles.flatt;
+        float marg = 8f, isize = iconMed;
+
+        menu.defaults().size(300f, 60f);
+        menu.button("@settings.game", Icon.settings, style, isize, () -> visible(0)).marginLeft(marg).row();
+        menu.button("@settings.graphics", Icon.image, style, isize, () -> visible(1)).marginLeft(marg).row();
+        menu.button("@settings.sound", Icon.volumeUp, style, isize, () -> visible(2)).marginLeft(marg).row();
+        menu.button("@settings.language", Icon.chat, style, isize, ui.language::show).marginLeft(marg).row();
+        if(!mobile || Core.settings.getBool("keyboard")){
+            menu.button("@settings.controls", Icon.move, style, isize, ui.controls::show).marginLeft(marg).row();
+        }
+
+        menu.button("@settings.data", Icon.save, style, isize, () -> dataDialog.show()).marginLeft(marg).row();
+        menu.button("@settings.dev", Icon.fileCode, style, isize, () -> visible(3)).marginLeft(marg).row();
+
+        menu.button("@client.vanilla.restore", Icon.refresh, style, isize, () -> toggleVanillaLook(false)).marginLeft(marg).padTop(24f).row();
+    }
+
+    /** Переключение идёт через перезапуск: хуки и окна клиента на лету не снять (см. {@link mindustry.client.VanillaLook}). */
+    private void toggleVanillaLook(boolean enable){
+        ui.showConfirm("@confirm", enable ? "@client.vanilla.confirm" : "@client.vanilla.restore.confirm", () -> {
+            Core.settings.put(mindustry.client.VanillaLook.key, enable);
+            Core.settings.forceSave();
+            if(Core.settings.getBool("autorestart", true)){
+                mindustry.client.utils.ClientUtils.restartGame();
+            }else{ //restartGame() в этом случае молча ничего не делает
+                ui.showInfoOnHidden("@client.restart.manual", Core.app::exit);
+            }
+        });
+    }
+
+    /** Убрать из ванильных вкладок всё, что добавил клиент, и вернуть настройку, которую он убрал. */
+    private void stripToVanilla(){
+        if(!mobile){
+            graphics.checkPref("mouseposition", false);
+            moveLast(graphics, "position");
+        }
+        game.checkPref("blockreplace", true);
+        moveLast(game, "savecreate");
+        graphics.checkPref("showweather", true);
+        moveLast(graphics, "indicators");
+        Core.settings.defaults("autotarget", true); //у клиента по умолчанию выключено
+        for(SettingsTable table : new SettingsTable[]{game, graphics, sound, dev}){
+            table.list.retainAll(s -> mindustry.client.VanillaLook.isVanillaSetting(s.name)
+                && !(s.name.equals("autotarget") && !mobile) && !(s.name.equals("coreitems") && mobile));
+            table.rebuild();
+        }
+    }
+
+    /** Переставить только что добавленную настройку на её ванильное место - сразу после {@code previous}. */
+    private static void moveLast(SettingsTable table, String previous){
+        int after = table.list.indexOf(s -> s.name.equals(previous));
+        if(after >= 0) table.list.insert(after + 1, table.list.pop());
+    }
+
     void rebuildMenu(){
         menu.clearChildren();
+
+        if(mindustry.client.VanillaLook.on){
+            vanillaMenu();
+            return;
+        }
 
         TextButtonStyle style = Styles.flatt;
 
@@ -447,6 +512,7 @@ public class SettingsMenuDialog extends BaseDialog{
         }
 
         menuGroup("@client.settings.group.system");
+        menu.button("@client.vanilla.enable", Icon.eyeOff, style, isize, () -> toggleVanillaLook(true)).marginLeft(marg).row();
         menu.button("@settings.language", Icon.chat, style, isize, ui.language::show).marginLeft(marg).row();
 
         menu.button("@settings.data", Icon.save, style, isize, () -> dataDialog.show()).marginLeft(marg).row();
@@ -1212,8 +1278,10 @@ public class SettingsMenuDialog extends BaseDialog{
             boolean hasFocus = searchBar.hasKeyboard();
             clearChildren();
             // FINISHME: Inefficient
-            add(searchBarTable).fillX().padBottom(4);
-            row();
+            if(!mindustry.client.VanillaLook.on){ //ванильный вид: поиска по настройкам в самой игре нет
+                add(searchBarTable).fillX().padBottom(4);
+                row();
+            }
 
             if(search.trim().isEmpty()){ // No search value: Contains hacky code for client setting categories
                 Cons<Category> pushCategory = cat -> { // Adds all the elements of the current category to the settings table

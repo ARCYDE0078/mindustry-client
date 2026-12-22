@@ -71,6 +71,148 @@ object Main : ApplicationListener {
         // выключены - см. FirstRun); позже какой-нибудь мод уже мог бы прочитать свой дефолт true
         FirstRun.init()
 
+        // sonka: в ванильном виде (VanillaLook) вшитые моды и наши фичи не стартуют вовсе - ни окон, ни слушателей
+        if (!VanillaLook.on) loadModsAndExtras()
+
+        // Защита от AIOOBE в Events.fire(Enum) форка (см. javadoc EventsOverflowGuard) нужна ВСЕМ, а не только
+        // тем, у кого включён qol: раньше её ставил QolSuiteMod, и с выключенным qol она пропадала. Регистрируем
+        // здесь, после конструкторов компонентов, чтобы хендлер отработал позже их собственных ClientLoadEvent.
+        Events.on(EventType.ClientLoadEvent::class.java) {
+            try { qol.core.EventsOverflowGuard.install() } catch (t: Throwable) { Log.err(t) }
+        }
+
+        if (Core.app.isDesktop && !VanillaLook.on) {
+            communicationSystem = SwitchableCommunicationSystem(BlockCommunicationSystem, PluginCommunicationSystem) // FINISHME: Profile this, it takes ~40ms which it really shouldn't
+            communicationSystem.init()
+
+            keyStorage = KeyStorage(Core.settings.dataDirectory.file())
+            signatures = Signatures(keyStorage, ntp.clock)
+        } else {
+            keyStorage = KeyStorage(Files.createTempDirectory("keystorage").toFile())
+            communicationSystem = SwitchableCommunicationSystem(DummyCommunicationSystem(mutableListOf()))
+            communicationSystem.init()
+        }
+
+        communicationClient = Packets.CommunicationClient(communicationSystem)
+
+        Navigation.navigator = AStarNavigatorOptimised // Man this class is heavy, it takes ~10ms to load
+
+        // ванильный вид: ничего не спрашиваем у сервера и не слушаем чужие клиентские передачи
+        if (VanillaLook.on) return
+
+        Events.on(EventType.WorldLoadEvent::class.java) {
+            if (!Vars.net.client()) { // This is so scuffed but shh
+                setPluginNetworking(false)
+                CommandCompletion.reset(true)
+                NetServer.serverPacketReliable(Vars.player, "fooCheck", "") // Call locally
+            }
+            dispatchedBuildPlans.clear()
+        }
+
+        Events.on(EventType.ServerJoinEvent::class.java) {
+            setPluginNetworking(false)
+            CommandCompletion.reset(true)
+            if (!Server.current.ghost) Call.serverPacketReliable("fooCheck", "") // Request version info FINISHME: The server should just send this info on join
+        }
+
+        /** @since v1 Checks for the presence of the foo plugin on the server */
+        Vars.netClient.addPacketHandler("fooCheck") { version ->
+            if (Server.current.ghost) return@addPacketHandler
+
+            Log.debug("Server using client plugin version $version")
+            if (!Strings.canParsePositiveFloat(version)) return@addPacketHandler
+
+            ClientVars.pluginVersion = Strings.parseFloat(version)
+        }
+
+        /** @since v2 Toggles the state of plugin networking */
+        Vars.netClient.addPacketHandler("fooTransmissionEnabled") { e ->
+            val enabled = e.toBoolean()
+            Log.debug("Server set transmissions to: $enabled")
+            setPluginNetworking(enabled)
+        }
+
+        communicationClient.addListener { transmission, senderId ->
+            when (transmission) {
+                is BuildQueueTransmission -> {
+                    if (senderId == communicationSystem.id) return@addListener
+                    val path = Navigation.currentlyFollowing as? BuildPath ?: return@addListener
+                    // sonka (заплатка из GL): только планы игроков своей команды и никогда разборка - раньше любой
+                    // игрок сервера мог подсунуть планы и заставить включившего network assist сносить собственную базу
+                    if (!sonkaextras.fd.NetworkTrust.trustedSender(Groups.player.getByID(senderId), Vars.player)) return@addListener
+                    if (path.queues.contains(path.networkAssist)) {
+                        val positions = IntSet()
+                        for (plan in path.networkAssist) positions.add(Point2.pack(plan.x, plan.y))
+
+                        for (plan in transmission.plans.sortedByDescending { it.dst(Vars.player) }) {
+                            if (path.networkAssist.size > 1000) return@addListener  // too many plans, not accepting new ones
+                            if (!sonkaextras.fd.NetworkTrust.acceptablePlan(plan)) continue
+                            if (positions.contains(Point2.pack(plan.x, plan.y))) continue
+                            path.networkAssist.add(plan)
+                        }
+                    }
+                }
+
+                is TlsRequestTransmission -> {
+                    val cert = keyStorage.cert() ?: return@addListener
+                    if (transmission.destinationSN != cert.serialNumber) return@addListener
+
+                    val key = keyStorage.key() ?: return@addListener
+                    val chain = keyStorage.chain() ?: return@addListener
+                    val expected = keyStorage.findTrusted(transmission.sourceSN) ?: return@addListener
+
+                    val peer = TlsClientHolder(cert, chain, expected, key)
+                    val comms = TlsCommunicationSystem(peer, communicationClient, cert)
+                    val commsClient = Packets.CommunicationClient(comms)
+
+                    registerTlsListeners(commsClient, comms)
+
+                    tlsPeers.add(Pair(commsClient, comms))
+                }
+
+                // tls peers handle data transmissions internally
+
+                is SignatureTransmission -> {
+                    var isValid = check(transmission)
+
+                    next(EventType.PlayerChatEventClient::class.java, repetitions = 3) {
+                        if (isValid) return@next
+                        isValid = check(transmission)
+                    }
+                }
+
+                is CommandTransmission -> {
+                    transmission.type ?: return@addListener
+                    if (transmission.verify()) transmission.type.lambda(transmission)
+                }
+
+                is ClientMessageTransmission -> {
+                    if (senderId != Vars.player.id) transmission.addToChatfrag()
+                }
+
+                is PrivateMessageTransmission -> PrivateChatBackend.receivePrivate(transmission, senderId)
+
+                is ImageTransmission -> {
+                    Log.debug("Received image transmission")
+                    findMessage(transmission.message)?.run { attachments.add(Texture(transmission.image)).shrink() }
+                    transmission.image.dispose()
+                }
+
+                is SchematicTransmission -> {
+                    transmission.addToChat()
+                }
+
+                // Код процессоров чужих планов (sonka): слушатели канала зовут нас не с главного потока, а кэш/очередь
+                // ProcessorShare - состояние главного потока, поэтому переносим обработку туда.
+                is ProcessorConfigTransmission -> Core.app.post { sonkaextras.ProcessorShare.handle(transmission, senderId) }
+            }
+        }
+
+        Log.debug("Main in @ms", Time.millisSinceNanos(start))
+    }
+
+    /** Вшитые моды и sonkaextras: всё здесь только вешает слушатели и должно отработать до ClientLoadEvent. */
+    private fun loadModsAndExtras() {
         // sonka's qol-suite, baked in as native code rather than a loadable mod - this is where
         // TileRecords.init() used to sit before the antigrief cut, i.e. the earliest point that
         // reliably runs before mods.eachClass(Mod::init) and Events.fire(ClientLoadEvent) further
@@ -237,139 +379,6 @@ object Main : ApplicationListener {
         // fix was applied directly to HudFragment.java instead (root engine bug, not a mod
         // feature) - see MobilePauseMod's javadoc for the full story and self-disable guard.
         guarded("mobilepause") { MobilePauseMod() }
-
-        // Защита от AIOOBE в Events.fire(Enum) форка (см. javadoc EventsOverflowGuard) нужна ВСЕМ, а не только
-        // тем, у кого включён qol: раньше её ставил QolSuiteMod, и с выключенным qol она пропадала. Регистрируем
-        // здесь, после конструкторов компонентов, чтобы хендлер отработал позже их собственных ClientLoadEvent.
-        Events.on(EventType.ClientLoadEvent::class.java) {
-            try { qol.core.EventsOverflowGuard.install() } catch (t: Throwable) { Log.err(t) }
-        }
-
-        if (Core.app.isDesktop) {
-            communicationSystem = SwitchableCommunicationSystem(BlockCommunicationSystem, PluginCommunicationSystem) // FINISHME: Profile this, it takes ~40ms which it really shouldn't
-            communicationSystem.init()
-
-            keyStorage = KeyStorage(Core.settings.dataDirectory.file())
-            signatures = Signatures(keyStorage, ntp.clock)
-        } else {
-            keyStorage = KeyStorage(Files.createTempDirectory("keystorage").toFile())
-            communicationSystem = SwitchableCommunicationSystem(DummyCommunicationSystem(mutableListOf()))
-            communicationSystem.init()
-        }
-
-        communicationClient = Packets.CommunicationClient(communicationSystem)
-
-        Navigation.navigator = AStarNavigatorOptimised // Man this class is heavy, it takes ~10ms to load
-
-        Events.on(EventType.WorldLoadEvent::class.java) {
-            if (!Vars.net.client()) { // This is so scuffed but shh
-                setPluginNetworking(false)
-                CommandCompletion.reset(true)
-                NetServer.serverPacketReliable(Vars.player, "fooCheck", "") // Call locally
-            }
-            dispatchedBuildPlans.clear()
-        }
-
-        Events.on(EventType.ServerJoinEvent::class.java) {
-            setPluginNetworking(false)
-            CommandCompletion.reset(true)
-            if (!Server.current.ghost) Call.serverPacketReliable("fooCheck", "") // Request version info FINISHME: The server should just send this info on join
-        }
-
-        /** @since v1 Checks for the presence of the foo plugin on the server */
-        Vars.netClient.addPacketHandler("fooCheck") { version ->
-            if (Server.current.ghost) return@addPacketHandler
-
-            Log.debug("Server using client plugin version $version")
-            if (!Strings.canParsePositiveFloat(version)) return@addPacketHandler
-
-            ClientVars.pluginVersion = Strings.parseFloat(version)
-        }
-
-        /** @since v2 Toggles the state of plugin networking */
-        Vars.netClient.addPacketHandler("fooTransmissionEnabled") { e ->
-            val enabled = e.toBoolean()
-            Log.debug("Server set transmissions to: $enabled")
-            setPluginNetworking(enabled)
-        }
-
-        communicationClient.addListener { transmission, senderId ->
-            when (transmission) {
-                is BuildQueueTransmission -> {
-                    if (senderId == communicationSystem.id) return@addListener
-                    val path = Navigation.currentlyFollowing as? BuildPath ?: return@addListener
-                    // sonka (заплатка из GL): только планы игроков своей команды и никогда разборка - раньше любой
-                    // игрок сервера мог подсунуть планы и заставить включившего network assist сносить собственную базу
-                    if (!sonkaextras.fd.NetworkTrust.trustedSender(Groups.player.getByID(senderId), Vars.player)) return@addListener
-                    if (path.queues.contains(path.networkAssist)) {
-                        val positions = IntSet()
-                        for (plan in path.networkAssist) positions.add(Point2.pack(plan.x, plan.y))
-
-                        for (plan in transmission.plans.sortedByDescending { it.dst(Vars.player) }) {
-                            if (path.networkAssist.size > 1000) return@addListener  // too many plans, not accepting new ones
-                            if (!sonkaextras.fd.NetworkTrust.acceptablePlan(plan)) continue
-                            if (positions.contains(Point2.pack(plan.x, plan.y))) continue
-                            path.networkAssist.add(plan)
-                        }
-                    }
-                }
-
-                is TlsRequestTransmission -> {
-                    val cert = keyStorage.cert() ?: return@addListener
-                    if (transmission.destinationSN != cert.serialNumber) return@addListener
-
-                    val key = keyStorage.key() ?: return@addListener
-                    val chain = keyStorage.chain() ?: return@addListener
-                    val expected = keyStorage.findTrusted(transmission.sourceSN) ?: return@addListener
-
-                    val peer = TlsClientHolder(cert, chain, expected, key)
-                    val comms = TlsCommunicationSystem(peer, communicationClient, cert)
-                    val commsClient = Packets.CommunicationClient(comms)
-
-                    registerTlsListeners(commsClient, comms)
-
-                    tlsPeers.add(Pair(commsClient, comms))
-                }
-
-                // tls peers handle data transmissions internally
-
-                is SignatureTransmission -> {
-                    var isValid = check(transmission)
-
-                    next(EventType.PlayerChatEventClient::class.java, repetitions = 3) {
-                        if (isValid) return@next
-                        isValid = check(transmission)
-                    }
-                }
-
-                is CommandTransmission -> {
-                    transmission.type ?: return@addListener
-                    if (transmission.verify()) transmission.type.lambda(transmission)
-                }
-
-                is ClientMessageTransmission -> {
-                    if (senderId != Vars.player.id) transmission.addToChatfrag()
-                }
-
-                is PrivateMessageTransmission -> PrivateChatBackend.receivePrivate(transmission, senderId)
-
-                is ImageTransmission -> {
-                    Log.debug("Received image transmission")
-                    findMessage(transmission.message)?.run { attachments.add(Texture(transmission.image)).shrink() }
-                    transmission.image.dispose()
-                }
-
-                is SchematicTransmission -> {
-                    transmission.addToChat()
-                }
-
-                // Код процессоров чужих планов (sonka): слушатели канала зовут нас не с главного потока, а кэш/очередь
-                // ProcessorShare - состояние главного потока, поэтому переносим обработку туда.
-                is ProcessorConfigTransmission -> Core.app.post { sonkaextras.ProcessorShare.handle(transmission, senderId) }
-            }
-        }
-
-        Log.debug("Main in @ms", Time.millisSinceNanos(start))
     }
 
     private fun findMessage(id: Short): ChatFragment.ChatMessage? {
@@ -508,6 +517,8 @@ object Main : ApplicationListener {
         val show = Core.settings.getBool("displayasuser")
         val unit = Vars.player.unit()
         if(Vars.player.dead() || unit == null) return Tmp.v1.set(0F, 0F) // при входе на сервер юнита ещё нет
+        // ванильный вид: никаких меток клиента в прицеле, чужие клиенты видят обычного игрока
+        if (VanillaLook.on) return Tmp.v1.set(unit.aimX, unit.aimY)
         // hidecursor: пока не стреляем, другим игрокам уходит позиция юнита вместо реального курсора (локальный aim не трогаем)
         val hide = Core.settings.getBool("hidecursor") && !Vars.player.shooting
         // точка прицела в самом юните = угол 0 (вправо), сервер по ней разворачивает юнита и он дёргается;

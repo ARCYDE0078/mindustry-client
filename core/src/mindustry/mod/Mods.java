@@ -598,6 +598,9 @@ public class Mods implements Loadable{
 
     /** Loads all mods from the folder, but does not call any methods on them.*/
     public void load(){
+        //sonka: ванильный вид - моды из папки не читаем вовсе; в настройки ничего не пишется, после выключения все на месте
+        if(mindustry.client.VanillaLook.on) return;
+
         var candidates = new Seq<Fi>();
 
         // Add local mods

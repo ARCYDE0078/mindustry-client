@@ -44,7 +44,7 @@ public class SolidPump extends Pump{
         if(attribute != null){
             var eff = Math.max((sumAttribute(attribute, x, y)) / size / size + percentSolid(x, y) * baseEfficiency, 0f);
             var pumpSpeed = " (" + Strings.autoFixed(eff * pumpAmount * 60f, 3) + Core.bundle.get("unit.persecond") + ")";
-            drawPlaceText(Core.bundle.format("bar.efficiency", Math.round(eff * 100)) + pumpSpeed, x, y, valid);
+            drawPlaceText(Core.bundle.format("bar.efficiency", Math.round(eff * 100)) + (mindustry.client.VanillaLook.on ? "" : pumpSpeed), x, y, valid);
         }
     }
 

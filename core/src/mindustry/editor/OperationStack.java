@@ -3,7 +3,7 @@ package mindustry.editor;
 import arc.struct.*;
 
 public class OperationStack{
-    private static final int maxSize = 50;
+    private static final int maxSize = mindustry.client.VanillaLook.on ? 30 : 50;
     private Seq<DrawOperation> stack = new Seq<>();
     private int index = 0;
 

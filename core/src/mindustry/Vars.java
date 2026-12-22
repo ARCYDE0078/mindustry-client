@@ -520,6 +520,9 @@ public class Vars implements Loadable{
 
         Binding.init();
 
+        //sonka: ванильный вид - здесь настройки и клавиши уже загружены, а клиент и моды ещё ничего из них не прочитали
+        mindustry.client.VanillaLook.init();
+
         //https://github.com/Anuken/Mindustry/issues/8483
         if(settings.getInt("uiscale") == 5){
             settings.put("uiscale", 100);
@@ -563,6 +566,7 @@ public class Vars implements Loadable{
 
             Locale.setDefault(locale);
             Core.bundle = I18NBundle.createBundle(handle, locale);
+            mindustry.client.VanillaLook.patchStrings();
 
             //router
             if(locale.toString().equals("router")){

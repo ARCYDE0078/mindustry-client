@@ -43,6 +43,14 @@ object Client {
 
 
     fun initialize() {
+        // ванильный вид: только то, на что опирается сам движок (распознавание сервера и базовые обработчики)
+        if (VanillaLook.on) {
+            ClientLogic()
+            Server
+            CustomMode
+            return
+        }
+
         mainExecutor.execute(::setupCommands)
         AutoTransfer.init()
         PersistentToggles.init()
@@ -64,9 +72,11 @@ object Client {
     }
 
     fun update() {
-        autoTransfer.update()
-        Navigation.update()
-        PowerInfo.update()
+        if (!VanillaLook.on) {
+            autoTransfer.update()
+            Navigation.update()
+            PowerInfo.update()
+        }
 
         // Ratelimit reset handling
         if (ratelimitRemaining != ratelimitMax && (!net.client() || timer.get(3, ratelimitSeconds * 60F))) ratelimitRemaining = ratelimitMax
@@ -83,6 +93,8 @@ object Client {
     }
 
     fun draw() {
+        if (VanillaLook.on) return
+
         Navigation.draw()
         Spectate.draw()
         autoTransfer.draw()
