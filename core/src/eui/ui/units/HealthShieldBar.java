@@ -120,7 +120,7 @@ public class HealthShieldBar{
     static float findMaxShield(Unit unit){
         float max = 0;
         for(Ability ability : unit.abilities){
-            float abilityMax = ability instanceof ForceFieldAbility ff ? ff.max : ability instanceof ShieldArcAbility sa ? sa.max : 0;
+            float abilityMax = ability instanceof ForceFieldAbility ff ? ff.max : ability instanceof ShieldArcAbility sa ? sa.scaledMax(unit) : 0;
             if(abilityMax > max) max = abilityMax;
         }
         return max > 0 ? max : 40;
